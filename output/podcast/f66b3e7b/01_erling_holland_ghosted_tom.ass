@@ -1,0 +1,34 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Karaoke,DejaVu Sans,64,&H0000FFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Title,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,0,8,70,70,170,0
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.15,0:00:01.13,Default,,0,0,0,,Erling Holland had no
+Dialogue: 0,0:00:01.13,0:00:02.23,Default,,0,0,0,,idea who Tom Holland
+Dialogue: 0,0:00:02.23,0:00:03.37,Default,,0,0,0,,was when he DMed
+Dialogue: 0,0:00:03.37,0:00:03.83,Default,,0,0,0,,him and asked to
+Dialogue: 0,0:00:03.83,0:00:05.43,Default,,0,0,0,,hang out. He doesn't
+Dialogue: 0,0:00:05.43,0:00:06.41,Default,,0,0,0,,watch movies, so he
+Dialogue: 0,0:00:06.41,0:00:06.93,Default,,0,0,0,,thought that he was
+Dialogue: 0,0:00:06.93,0:00:09.05,Default,,0,0,0,,a random person. Now,
+Dialogue: 0,0:00:09.51,0:00:10.45,Default,,0,0,0,,tell us the truth.
+Dialogue: 0,0:00:10.63,0:00:12.19,Default,,0,0,0,,Did you DM Erling
+Dialogue: 0,0:00:12.19,0:00:15.97,Default,,0,0,0,,Holland? Yes. Yes. And
+Dialogue: 0,0:00:15.97,0:00:16.53,Default,,0,0,0,,I tell you what,
+Dialogue: 0,0:00:16.87,0:00:17.61,Default,,0,0,0,,that is the... That
+Dialogue: 0,0:00:17.61,0:00:18.89,Default,,0,0,0,,is exactly the type
+Dialogue: 0,0:00:18.89,0:00:20.45,Default,,0,0,0,,of humbling experience that
+Dialogue: 0,0:00:20.45,0:00:21.77,Default,,0,0,0,,is important for actors.
+Dialogue: 0,0:00:22.17,0:00:23.71,Default,,0,0,0,,Yeah. You know... I'll
+Dialogue: 0,0:00:23.71,0:00:24.69,Default,,0,0,0,,text him. I'll take
+Dialogue: 0,0:00:24.69,0:00:25.57,Default,,0,0,0,,him to dinner. Not
+Dialogue: 0,0:00:25.57,0:00:28.33,Default,,0,0,0,,even a response. Not
+Dialogue: 0,0:00:28.33,0:00:28.87,Default,,0,0,0,,an excuse.

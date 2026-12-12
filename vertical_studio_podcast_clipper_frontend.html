@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vertical Studio — Podcast &amp; Interview Clipper</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            canvas: '#09090b',
+            panel: '#111114',
+            elevated: '#18181c',
+            hairline: '#27272a',
+            accent: '#f59e0b',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom subtle range slider & scrollbars for dark editorial look */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #27272a;
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2px solid #09090b;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2px solid #09090b;
+    }
+  </style>
+</head>
+<body class="bg-canvas text-zinc-100 font-sans antialiased selection:bg-amber-500/30 selection:text-amber-200 min-h-screen">
+
+  <!-- Top Header Bar -->
+  <header class="sticky top-0 z-30 border-b border-hairline bg-canvas/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col gap-3">
+      <!-- Row 1: Brand, Live Status Pill, Recent Jobs & Demo Mode -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold text-sm tracking-tight">
+            9:16
+          </div>
+          <div>
+            <div class="flex items-center gap-2.5">
+              <h1 class="text-base sm:text-lg font-semibold tracking-tight text-zinc-100">
+                Vertical Studio
+              </h1>
+              <span id="status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-800 text-zinc-300 border border-zinc-700/80">
+                <span id="status-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
+                <span id="status-text">Idle</span>
+              </span>
+            </div>
+            <p class="text-xs text-zinc-400 hidden sm:block">
+              Podcast &amp; interview vertical clipper · Flask backend integration
+            </p>
+          </div>
+        </div>
+
+        <!-- Recent Job IDs & Demo Mode Toggle -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1.5 bg-panel border border-hairline rounded-lg px-2 py-1">
+            <label for="recent-jobs-select" class="text-[11px] uppercase tracking-wider text-zinc-400 font-medium pl-1">
+              Jobs
+            </label>
+            <select id="recent-jobs-select" class="bg-transparent text-xs text-zinc-200 focus:outline-none pr-1 cursor-pointer">
+              <option value="" class="bg-panel text-zinc-400">Recent IDs...</option>
+            </select>
+            <input
+              id="manual-jid-input"
+              type="text"
+              placeholder="Job ID"
+              aria-label="Inspect Job ID"
+              class="w-20 bg-elevated border border-hairline rounded px-2 py-0.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500/60"
+            />
+            <button
+              type="button"
+              id="load-jid-btn"
+              class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition cursor-pointer"
+              title="Load job status and clips"
+            >
+              Load
+            </button>
+          </div>
+
+          <button
+            type="button"
+            id="demo-mode-btn"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-hairline bg-panel hover:bg-elevated text-zinc-300 transition flex items-center gap-1.5 cursor-pointer"
+            title="Toggle simulated preview mode when backend is offline"
+          >
+            <span id="demo-indicator" class="w-2 h-2 rounded-full bg-zinc-600"></span>
+            <span>Demo Preview</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: Quick URL Input + Generate Clips Primary CTA -->
+      <form id="quick-url-form" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div class="relative flex-1">
+          <input
+            id="quick-url-input"
+            type="url"
+            required
+            placeholder="Paste YouTube, podcast, or interview video URL..."
+            class="w-full rounded-xl bg-panel border border-hairline px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500 transition"
+          />
+        </div>
+        <button
+          type="submit"
+          id="generate-cta-btn"
+          class="rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-500 text-zinc-950 font-semibold text-sm px-5 py-2.5 shadow-sm transition flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Generate Clips</span>
+        </button>
+      </form>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Banner Notice (Fallback / Errors / Info) -->
+    <div id="notice-banner" class="hidden rounded-xl border px-4 py-3 text-sm flex items-start justify-between gap-4">
+      <div id="notice-text" class="leading-relaxed"></div>
+      <button type="button" id="dismiss-notice-btn" class="text-xs opacity-75 hover:opacity-100 shrink-0 cursor-pointer">
+        Dismiss
+      </button>
+    </div>
+
+    <!-- Settings + Live Progress Split -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left / Main Settings Column (7 cols on lg) -->
+      <section class="lg:col-span-7 bg-panel border border-hairline rounded-2xl overflow-hidden">
+        <!-- Tab Bar -->
+        <div class="border-b border-hairline bg-elevated/60 px-2 pt-2 flex flex-wrap gap-1" role="tablist" aria-label="Clipper Settings">
+          <button
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-tab="source"
+            class="settings-tab px-3.5 py-2 rounded-t-xl text-xs sm:text-sm font-medium border-b-2 border-amber-500 text-amber-400 bg-panel transition cursor-pointer"
+          >
+            Source &amp; Clip Selection
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="framing"
+            class="settings-tab px-3.5 py-2 rounded-t-xl text-xs sm:text-sm font-medium border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
+          >
+            Framing &amp; Tracking
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="captions"
+            class="settings-tab px-3.5 py-2 rounded-t-xl text-xs sm:text-sm font-medium border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
+          >
+            Captions &amp; Audio
+          </button>
+        </div>
+
+        <form id="settings-form" class="p-5 space-y-5">
+          <!-- TAB 1: Source & Clip Selection -->
+          <div id="panel-source" class="tab-panel space-y-4">
+            <div>
+              <label for="opt-url" class="block text-xs font-medium uppercase tracking-wider text-zinc-400 mb-1.5">
+                Video URL
+              </label>
+              <input
+                id="opt-url"
+                name="url"
+                type="url"
+                required
+                placeholder="https://www.youtube.com/watch?v=..."
+                class="w-full rounded-xl bg-canvas border border-hairline px-3.5 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label for="opt-count" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Clip count
+                </label>
+                <input
+                  id="opt-count"
+                  name="count"
+                  type="number"
+                  min="1"
+                  max="20"
+                  value="5"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label for="opt-min-len" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Min length (sec)
+                </label>
+                <input
+                  id="opt-min-len"
+                  name="min_len"
+                  type="number"
+                  min="5"
+                  max="180"
+                  value="20"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label for="opt-max-len" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Max length (sec)
+                </label>
+                <input
+                  id="opt-max-len"
+                  name="max_len"
+                  type="number"
+                  min="10"
+                  max="300"
+                  value="60"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="opt-caption-src" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Caption source
+                </label>
+                <select
+                  id="opt-caption-src"
+                  name="caption_src"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="whisper" selected>Whisper</option>
+                  <option value="video">Video captions</option>
+                </select>
+              </div>
+              <div>
+                <label for="opt-whisper" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Whisper model
+                </label>
+                <select
+                  id="opt-whisper"
+                  name="whisper"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="tiny">tiny</option>
+                  <option value="base">base</option>
+                  <option value="small" selected>small</option>
+                  <option value="medium">medium</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="pt-1">
+              <label class="inline-flex items-center gap-2.5 text-sm text-zinc-200 cursor-pointer select-none">
+                <input
+                  id="opt-use-ai"
+                  name="use_ai"
+                  type="checkbox"
+                  checked
+                  class="w-4 h-4 rounded border-hairline bg-canvas text-amber-500 focus:ring-amber-500/40 accent-amber-500"
+                />
+                <span>Use AI clip selection (<code class="text-xs text-amber-400">use_ai</code>)</span>
+              </label>
+            </div>
+
+            <div>
+              <label for="opt-guidance" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                Editorial guidance for clip selection
+              </label>
+              <input
+                id="opt-guidance"
+                name="guidance"
+                type="text"
+                placeholder="e.g., prioritize strong hooks, counterintuitive insights, or punchy stories"
+                class="w-full rounded-xl bg-canvas border border-hairline px-3.5 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500"
+              />
+            </div>
+          </div>
+
+          <!-- TAB 2: Framing & Tracking -->
+          <div id="panel-framing" class="tab-panel hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label for="opt-frame" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Frame mode
+                </label>
+                <select
+                  id="opt-frame"
+                  name="frame"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="full" selected>full</option>
+                  <option value="blur">blur</option>
+                  <option value="bars">bars</option>
+                </select>
+              </div>
+              <div>
+                <label for="opt-lead" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Lead padding (sec)
+                </label>
+                <input
+                  id="opt-lead"
+                  name="lead"
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  max="5"
+                  value="0.25"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label for="opt-tail" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Tail padding (sec)
+                </label>
+                <input
+                  id="opt-tail"
+                  name="tail"
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  max="5"
+                  value="0.25"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <!-- Manual crop_x slider + number input -->
+            <div class="bg-canvas/80 border border-hairline rounded-xl p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between gap-3">
+                <label for="opt-crop-x-slider" class="text-xs font-medium text-zinc-300">
+                  Manual horizontal crop (<code class="text-amber-400">crop_x</code> %)
+                </label>
+                <input
+                  id="opt-crop-x-num"
+                  name="crop_x"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="50"
+                  class="w-20 rounded-lg bg-panel border border-hairline px-2.5 py-1 text-xs text-right font-mono text-zinc-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <input
+                id="opt-crop-x-slider"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="50"
+                class="w-full studio-slider"
+              />
+              <div class="flex justify-between text-[11px] text-zinc-500 font-mono">
+                <span>0% Left</span>
+                <span>50% Center</span>
+                <span>100% Right</span>
+              </div>
+            </div>
+
+            <!-- track_faces checkbox + exact helper text -->
+            <div class="bg-canvas/60 border border-hairline rounded-xl p-3.5 space-y-1.5">
+              <label class="inline-flex items-center gap-2.5 text-sm font-medium text-zinc-100 cursor-pointer select-none">
+                <input
+                  id="opt-track-faces"
+                  name="track_faces"
+                  type="checkbox"
+                  checked
+                  class="w-4 h-4 rounded border-hairline bg-canvas text-amber-500 focus:ring-amber-500/40 accent-amber-500"
+                />
+                <span>Track faces automatically</span>
+              </label>
+              <p class="text-xs text-zinc-400 pl-6 leading-relaxed">
+                Tracks visible faces using MediaPipe. YOLO detects people when no face is found. Uses manual crop position if tracking fails.
+              </p>
+            </div>
+          </div>
+
+          <!-- TAB 3: Captions & Audio -->
+          <div id="panel-captions" class="tab-panel hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label for="opt-cap-size" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Caption size
+                </label>
+                <select
+                  id="opt-cap-size"
+                  name="cap_size"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="small">small</option>
+                  <option value="medium" selected>medium</option>
+                  <option value="large">large</option>
+                </select>
+              </div>
+              <div>
+                <label for="opt-cap-pos" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Caption position
+                </label>
+                <select
+                  id="opt-cap-pos"
+                  name="cap_pos"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="bottom" selected>bottom</option>
+                  <option value="middle">middle</option>
+                  <option value="top">top</option>
+                </select>
+              </div>
+              <div>
+                <label for="opt-cap-words" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Words per caption
+                </label>
+                <input
+                  id="opt-cap-words"
+                  name="cap_words"
+                  type="number"
+                  min="1"
+                  max="15"
+                  value="4"
+                  class="w-full rounded-xl bg-canvas border border-hairline px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-canvas/70 border border-hairline text-sm text-zinc-200 cursor-pointer select-none">
+                <input id="opt-captions" name="captions" type="checkbox" checked class="w-4 h-4 rounded accent-amber-500" />
+                <span>Burn-in captions</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-canvas/70 border border-hairline text-sm text-zinc-200 cursor-pointer select-none">
+                <input id="opt-karaoke" name="karaoke" type="checkbox" class="w-4 h-4 rounded accent-amber-500" />
+                <span>Karaoke word highlight</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-canvas/70 border border-hairline text-sm text-zinc-200 cursor-pointer select-none">
+                <input id="opt-title-overlay" name="title_overlay" type="checkbox" class="w-4 h-4 rounded accent-amber-500" />
+                <span>Clip title overlay</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-canvas/70 border border-hairline text-sm text-zinc-200 cursor-pointer select-none">
+                <input id="opt-normalize" name="normalize" type="checkbox" checked class="w-4 h-4 rounded accent-amber-500" />
+                <span>Normalize audio loudness</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-canvas/70 border border-hairline text-sm text-zinc-200 cursor-pointer select-none">
+                <input id="opt-fade" name="fade" type="checkbox" checked class="w-4 h-4 rounded accent-amber-500" />
+                <span>Audio fade in/out</span>
+              </label>
+
+              <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-canvas/70 border border-hairline text-sm text-zinc-200 cursor-pointer select-none">
+                <input id="opt-delete-source" name="delete_source" type="checkbox" checked class="w-4 h-4 rounded accent-amber-500" />
+                <span>Delete source after render</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-hairline flex items-center justify-between gap-3">
+            <span id="active-jid-label" class="text-xs font-mono text-zinc-400">
+              Active Job: none
+            </span>
+            <button
+              type="submit"
+              class="rounded-xl bg-elevated hover:bg-zinc-700 border border-hairline text-zinc-100 font-medium text-xs sm:text-sm px-4 py-2 transition cursor-pointer"
+            >
+              Start Clipping Job
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Right: Live Job Progress Panel (5 cols on lg) -->
+      <section class="lg:col-span-5 bg-panel border border-hairline rounded-2xl p-5 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+              Pipeline Monitor
+            </span>
+            <h2 id="job-title" class="text-base font-semibold text-zinc-100 mt-0.5 line-clamp-2">
+              No active episode loaded
+            </h2>
+          </div>
+          <span id="job-pct" class="text-lg font-bold font-mono text-zinc-200 tabular-nums">
+            0%
+          </span>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="w-full h-2.5 rounded-full bg-canvas border border-hairline overflow-hidden">
+          <div
+            id="job-progress-bar"
+            class="h-full bg-amber-500 transition-all duration-300 ease-out rounded-full"
+            style="width: 0%"
+          ></div>
+        </div>
+
+        <!-- Current Step -->
+        <div class="flex items-center justify-between gap-2 text-xs sm:text-sm text-zinc-300 bg-canvas/80 border border-hairline rounded-xl px-3.5 py-2.5">
+          <span id="job-step" class="truncate">Waiting for a job URL or Job ID...</span>
+          <span id="job-id-badge" class="font-mono text-xs text-zinc-500 shrink-0">—</span>
+        </div>
+
+        <!-- Metadata Pills: Heatmap & Clip Count -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex items-center gap-2">
+            <span id="heatmap-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-elevated border border-hairline text-zinc-400">
+              <span>Heatmap:</span>
+              <strong id="heatmap-value" class="font-semibold">Off</strong>
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-elevated border border-hairline text-zinc-300">
+              <span>Clips:</span>
+              <strong id="clip-count-value" class="font-mono">0</strong>
+            </span>
+          </div>
+
+          <button
+            type="button"
+            id="stop-poll-btn"
+            class="text-xs text-zinc-400 hover:text-zinc-200 underline underline-offset-2 cursor-pointer"
+          >
+            Refresh now
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Generated Clips Grid -->
+    <section class="space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold tracking-tight text-zinc-100">
+            Generated Vertical Clips
+          </h2>
+          <p class="text-xs text-zinc-400">
+            9:16 renders served from <code class="text-zinc-300">/files/&lt;jid&gt;/&lt;filename&gt;</code>
+          </p>
+        </div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="clips-empty-state" class="bg-panel border border-dashed border-hairline rounded-2xl p-10 text-center space-y-2">
+        <p class="text-sm font-medium text-zinc-300">No vertical clips rendered yet</p>
+        <p class="text-xs text-zinc-500 max-w-md mx-auto">
+          Submit a video URL above to start a job on <code class="text-zinc-400">POST /api/jobs</code>, load a saved Job ID, or toggle <strong class="text-zinc-300">Demo Preview</strong> to inspect the studio layout.
+        </p>
+      </div>
+
+      <!-- Clips Grid -->
+      <div id="clips-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 hidden"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_JOBS_KEY = "vertical_studio_recent_jobs_v1";
+      const STORAGE_DEMO_KEY = "vertical_studio_demo_mode_v1";
+
+      const DEMO_CLIPS = [
+        {
+          file: "01_why_most_podcasts_lose_viewers_in_10s.mp4",
+          url: "",
+          start: 142.4,
+          end: 186.8,
+          score: "AI · 9.4",
+          title: "Why Most Podcasts Lose Viewers in 10s",
+          reason: "Strong contrarian hook in the opening two seconds followed by a concrete retention breakdown.",
+          text: "Nobody cares about your backstory in the first ten seconds. They only care whether you're about to answer the question that brought them to the video. Once you cut the throat-clearing and drop straight into the tension, watch time jumps immediately."
+        },
+        {
+          file: "02_the_pricing_mistake_founders_make.mp4",
+          url: "",
+          start: 418.0,
+          end: 469.5,
+          score: "AI · 8.9",
+          title: "The Pricing Mistake Founders Make",
+          reason: "Clear story arc with an unexpected number and a punchy takeaway at the end.",
+          text: "We tripled our price overnight and expected half our signups to churn. Instead, conversion went up because buyers finally took the product seriously. Cheap signals low stakes; when stakes are low, people procrastinate."
+        },
+        {
+          file: "03_how_to_ask_better_follow_up_questions.mp4",
+          url: "",
+          start: 802.1,
+          end: 844.0,
+          score: "8.2",
+          title: "How to Ask Better Follow-Up Questions",
+          reason: "Practical interview craft insight that clips cleanly on a complete thought.",
+          text: "Great interviewers don't prepare twenty clever questions. They listen for the one word the guest glossed over too fast and ask, 'Wait—walk me through what happened right after that.'"
+        }
+      ];
+
+      let pollTimer = null;
+      let currentJobId = null;
+      let demoMode = localStorage.getItem(STORAGE_DEMO_KEY) === "true";
+      let demoProgress = 0;
+
+      // DOM References
+      const statusPill = document.getElementById("status-pill");
+      const statusDot = document.getElementById("status-dot");
+      const statusText = document.getElementById("status-text");
+      const recentJobsSelect = document.getElementById("recent-jobs-select");
+      const manualJidInput = document.getElementById("manual-jid-input");
+      const loadJidBtn = document.getElementById("load-jid-btn");
+      const demoModeBtn = document.getElementById("demo-mode-btn");
+      const demoIndicator = document.getElementById("demo-indicator");
+
+      const quickUrlForm = document.getElementById("quick-url-form");
+      const quickUrlInput = document.getElementById("quick-url-input");
+      const generateCtaBtn = document.getElementById("generate-cta-btn");
+      const settingsForm = document.getElementById("settings-form");
+
+      const noticeBanner = document.getElementById("notice-banner");
+      const noticeText = document.getElementById("notice-text");
+      const dismissNoticeBtn = document.getElementById("dismiss-notice-btn");
+
+      const activeJidLabel = document.getElementById("active-jid-label");
+      const jobTitleEl = document.getElementById("job-title");
+      const jobPctEl = document.getElementById("job-pct");
+      const jobProgressBar = document.getElementById("job-progress-bar");
+      const jobStepEl = document.getElementById("job-step");
+      const jobIdBadge = document.getElementById("job-id-badge");
+      const heatmapBadge = document.getElementById("heatmap-badge");
+      const heatmapValue = document.getElementById("heatmap-value");
+      const clipCountValue = document.getElementById("clip-count-value");
+      const stopPollBtn = document.getElementById("stop-poll-btn");
+
+      const clipsEmptyState = document.getElementById("clips-empty-state");
+      const clipsGrid = document.getElementById("clips-grid");
+
+      // Sync URL inputs between quick bar and Source tab
+      const optUrlInput = document.getElementById("opt-url");
+      quickUrlInput.addEventListener("input", () => {
+        optUrlInput.value = quickUrlInput.value;
+      });
+      optUrlInput.addEventListener("input", () => {
+        quickUrlInput.value = optUrlInput.value;
+      });
+
+      // Sync crop_x slider and number input
+      const cropSlider = document.getElementById("opt-crop-x-slider");
+      const cropNum = document.getElementById("opt-crop-x-num");
+      cropSlider.addEventListener("input", () => {
+        cropNum.value = cropSlider.value;
+      });
+      cropNum.addEventListener("input", () => {
+        const clamped = Math.max(0, Math.min(100, Number(cropNum.value) || 0));
+        cropSlider.value = clamped;
+      });
+
+      // Tabs
+      const tabs = document.querySelectorAll(".settings-tab");
+      const panels = {
+        source: document.getElementById("panel-source"),
+        framing: document.getElementById("panel-framing"),
+        captions: document.getElementById("panel-captions"),
+      };
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.dataset.tab;
+          tabs.forEach((t) => {
+            const active = t === tab;
+            t.setAttribute("aria-selected", String(active));
+            t.classList.toggle("border-amber-500", active);
+            t.classList.toggle("text-amber-400", active);
+            t.classList.toggle("bg-panel", active);
+            t.classList.toggle("border-transparent", !active);
+            t.classList.toggle("text-zinc-400", !active);
+          });
+          Object.entries(panels).forEach(([key, panel]) => {
+            panel.classList.toggle("hidden", key !== target);
+          });
+        });
+      });
+
+      // Notice helper
+      function showNotice(msg, kind = "info") {
+        noticeText.textContent = msg;
+        noticeBanner.className = "rounded-xl border px-4 py-3 text-sm flex items-start justify-between gap-4 ";
+        if (kind === "error") {
+          noticeBanner.className += "bg-red-950/50 border-red-800/70 text-red-200";
+        } else if (kind === "warn") {
+          noticeBanner.className += "bg-amber-950/40 border-amber-700/60 text-amber-200";
+        } else {
+          noticeBanner.className += "bg-panel border-hairline text-zinc-200";
+        }
+        noticeBanner.classList.remove("hidden");
+      }
+
+      dismissNoticeBtn.addEventListener("click", () => {
+        noticeBanner.classList.add("hidden");
+      });
+
+      // Recent Job IDs in localStorage
+      function getSavedJobs() {
+        try {
+          const raw = localStorage.getItem(STORAGE_JOBS_KEY);
+          const arr = JSON.parse(raw || "[]");
+          return Array.isArray(arr) ? arr : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveJobId(jid, title = "") {
+        if (!jid) return;
+        const list = getSavedJobs().filter((item) => item.id !== jid);
+        list.unshift({ id: jid, title: title || jid, ts: Date.now() });
+        const trimmed = list.slice(0, 12);
+        localStorage.setItem(STORAGE_JOBS_KEY, JSON.stringify(trimmed));
+        renderRecentJobsSelect(jid);
+      }
+
+      function renderRecentJobsSelect(selectedId = "") {
+        const list = getSavedJobs();
+        recentJobsSelect.innerHTML = `<option value="" class="bg-panel text-zinc-400">Recent IDs...</option>`;
+        for (const item of list) {
+          const opt = document.createElement("option");
+          opt.value = item.id;
+          opt.className = "bg-panel text-zinc-100";
+          opt.textContent = item.title && item.title !== item.id
+            ? `${item.id} · ${item.title.slice(0, 28)}`
+            : item.id;
+          if (item.id === selectedId) opt.selected = true;
+          recentJobsSelect.appendChild(opt);
+        }
+      }
+
+      recentJobsSelect.addEventListener("change", () => {
+        if (recentJobsSelect.value) {
+          manualJidInput.value = recentJobsSelect.value;
+          inspectJob(recentJobsSelect.value);
+        }
+      });
+
+      loadJidBtn.addEventListener("click", () => {
+        const jid = manualJidInput.value.trim();
+        if (!jid) {
+          showNotice("Enter a Job ID to inspect.", "warn");
+          return;
+        }
+        inspectJob(jid);
+      });
+
+      // Demo Mode Toggle
+      function syncDemoButton() {
+        demoIndicator.className = demoMode
+          ? "w-2 h-2 rounded-full bg-amber-400"
+          : "w-2 h-2 rounded-full bg-zinc-600";
+        demoModeBtn.classList.toggle("border-amber-500/60", demoMode);
+        demoModeBtn.classList.toggle("text-amber-300", demoMode);
+      }
+
+      demoModeBtn.addEventListener("click", () => {
+        demoMode = !demoMode;
+        localStorage.setItem(STORAGE_DEMO_KEY, String(demoMode));
+        syncDemoButton();
+        if (demoMode) {
+          showNotice("Demo Preview enabled: simulated job progress and sample 9:16 clip cards will be shown when starting or inspecting a job.", "warn");
+          runDemoSimulation(quickUrlInput.value.trim() || "https://example.com/podcast-episode-42");
+        } else {
+          clearPolling();
+          showNotice("Demo Preview disabled: using live Flask endpoints (/api/jobs and /api/jobs/<id>).");
+        }
+      });
+
+      // Status Pill styling
+      function setStatusPill(status) {
+        const s = (status || "idle").toLowerCase();
+        statusText.textContent = s.charAt(0).toUpperCase() + s.slice(1);
+        statusDot.className = "w-1.5 h-1.5 rounded-full ";
+        statusPill.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ";
+
+        if (s === "running" || s === "queued" || s === "processing") {
+          statusDot.className += "bg-amber-400 animate-pulse";
+          statusPill.className += "bg-amber-500/15 text-amber-300 border-amber-500/30";
+        } else if (s === "done" || s === "completed") {
+          statusDot.className += "bg-emerald-400";
+          statusPill.className += "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+        } else if (s === "error" || s === "failed") {
+          statusDot.className += "bg-red-400";
+          statusPill.className += "bg-red-500/15 text-red-300 border-red-500/30";
+        } else {
+          statusDot.className += "bg-zinc-400";
+          statusPill.className += "bg-zinc-800 text-zinc-300 border-zinc-700/80";
+        }
+      }
+
+      function formatTimecode(sec) {
+        const n = Number(sec);
+        if (!Number.isFinite(n) || n < 0) return "0:00";
+        const mins = Math.floor(n / 60);
+        const rem = (n % 60).toFixed(1).padStart(4, "0");
+        return `${mins}:${rem}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // Build JSON payload matching Flask /api/jobs spec
+      function collectPayload() {
+        const url = (optUrlInput.value || quickUrlInput.value || "").trim();
+        return {
+          url,
+          count: Number(document.getElementById("opt-count").value) || 5,
+          min_len: Number(document.getElementById("opt-min-len").value) || 20,
+          max_len: Number(document.getElementById("opt-max-len").value) || 60,
+          caption_src: document.getElementById("opt-caption-src").value || "whisper",
+          whisper: document.getElementById("opt-whisper").value || "small",
+          use_ai: Boolean(document.getElementById("opt-use-ai").checked),
+          guidance: document.getElementById("opt-guidance").value.trim(),
+          frame: document.getElementById("opt-frame").value || "full",
+          crop_x: Number(cropNum.value) ?? 50,
+          lead: Number(document.getElementById("opt-lead").value) ?? 0.25,
+          tail: Number(document.getElementById("opt-tail").value) ?? 0.25,
+          track_faces: Boolean(document.getElementById("opt-track-faces").checked),
+          cap_size: document.getElementById("opt-cap-size").value || "medium",
+          cap_pos: document.getElementById("opt-cap-pos").value || "bottom",
+          cap_words: Number(document.getElementById("opt-cap-words").value) || 4,
+          captions: Boolean(document.getElementById("opt-captions").checked),
+          karaoke: Boolean(document.getElementById("opt-karaoke").checked),
+          title_overlay: Boolean(document.getElementById("opt-title-overlay").checked),
+          normalize: Boolean(document.getElementById("opt-normalize").checked),
+          fade: Boolean(document.getElementById("opt-fade").checked),
+          delete_source: Boolean(document.getElementById("opt-delete-source").checked),
+        };
+      }
+
+      // Render Job State
+      function renderJob(job) {
+        if (!job) return;
+        currentJobId = job.id || currentJobId;
+        setStatusPill(job.status);
+
+        if (currentJobId) {
+          activeJidLabel.textContent = `Active Job: ${currentJobId}`;
+          jobIdBadge.textContent = `#${currentJobId}`;
+          saveJobId(currentJobId, job.title || "");
+        }
+
+        jobTitleEl.textContent = job.title || (currentJobId ? `Job ${currentJobId}` : "Untitled Episode");
+        const pct = Math.max(0, Math.min(100, Number(job.pct) || 0));
+        jobPctEl.textContent = `${pct}%`;
+        jobProgressBar.style.width = `${pct}%`;
+        jobStepEl.textContent = job.step || "Processing...";
+
+        const hasHeat = Boolean(job.heatmap);
+        heatmapValue.textContent = hasHeat ? "Detected" : "Off";
+        heatmapBadge.className = hasHeat
+          ? "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/15 border border-amber-500/30 text-amber-300"
+          : "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-elevated border border-hairline text-zinc-400";
+
+        const clips = Array.isArray(job.clips) ? job.clips : [];
+        clipCountValue.textContent = String(clips.length);
+        renderClips(clips, currentJobId);
+      }
+
+      function renderClips(clips, jid) {
+        if (!clips || clips.length === 0) {
+          clipsGrid.classList.add("hidden");
+          clipsGrid.innerHTML = "";
+          clipsEmptyState.classList.remove("hidden");
+          return;
+        }
+
+        clipsEmptyState.classList.add("hidden");
+        clipsGrid.classList.remove("hidden");
+
+        clipsGrid.innerHTML = clips.map((clip, idx) => {
+          const fileUrl = clip.url || (jid && clip.file ? `/files/${encodeURIComponent(jid)}/${encodeURIComponent(clip.file)}` : "");
+          const title = clip.title || clip.file || `Clip ${idx + 1}`;
+          const range = `${formatTimecode(clip.start)} – ${formatTimecode(clip.end)}`;
+          const scoreLabel = clip.score !== undefined && clip.score !== null && clip.score !== "" ? String(clip.score) : "";
+          const isAi = /ai/i.test(scoreLabel);
+
+          return `
+            <article class="bg-panel border border-hairline rounded-2xl overflow-hidden flex flex-col justify-between hover:border-zinc-700 transition">
+              <div>
+                <!-- 9:16 Vertical Video Player -->
+                <div class="relative w-full aspect-[9/16] bg-canvas border-b border-hairline overflow-hidden flex items-center justify-center">
+                  ${
+                    fileUrl
+                      ? `<video src="${escapeHtml(fileUrl)}" controls preload="metadata" playsinline class="w-full h-full object-cover bg-black"></video>`
+                      : `<div class="p-5 text-center space-y-2">
+                           <div class="mx-auto w-10 h-10 rounded-full bg-elevated border border-hairline flex items-center justify-center text-amber-400 text-xs font-mono">9:16</div>
+                           <p class="text-xs text-zinc-400 font-mono break-all">${escapeHtml(clip.file || "clip.mp4")}</p>
+                           <p class="text-[11px] text-zinc-500">Demo preview — no MP4 stream attached</p>
+                         </div>`
+                  }
+                </div>
+
+                <!-- Metadata -->
+                <div class="p-4 space-y-2.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <h3 class="text-sm font-semibold text-zinc-100 leading-snug line-clamp-2">
+                      ${escapeHtml(title)}
+                    </h3>
+                    ${
+                      scoreLabel
+                        ? `<span class="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-mono font-medium ${
+                            isAi
+                              ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                              : "bg-elevated text-zinc-300 border border-hairline"
+                          }">${escapeHtml(scoreLabel)}</span>`
+                        : ""
+                    }
+                  </div>
+
+                  <div class="text-xs font-mono text-zinc-400">
+                    ${escapeHtml(range)}${clip.file ? ` · <span class="text-zinc-500">${escapeHtml(clip.file)}</span>` : ""}
+                  </div>
+
+                  ${
+                    clip.reason
+                      ? `<p class="text-xs text-amber-200/85 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-2 leading-relaxed">
+                           ${escapeHtml(clip.reason)}
+                         </p>`
+                      : ""
+                  }
+
+                  ${
+                    clip.text
+                      ? `<details class="group pt-0.5">
+                           <summary class="text-xs font-medium text-zinc-300 hover:text-amber-400 cursor-pointer select-none list-none flex items-center gap-1.5">
+                             <span class="text-[10px] text-zinc-500 group-open:rotate-90 transition-transform">▶</span>
+                             <span>Transcript excerpt</span>
+                           </summary>
+                           <p class="mt-2 text-xs text-zinc-400 bg-canvas/80 border border-hairline rounded-lg p-2.5 leading-relaxed max-h-36 overflow-y-auto">
+                             ${escapeHtml(clip.text)}
+                           </p>
+                         </details>`
+                      : ""
+                  }
+                </div>
+              </div>
+
+              <!-- Direct Download / Open Link -->
+              <div class="px-4 pb-4 pt-1">
+                ${
+                  fileUrl
+                    ? `<a href="${escapeHtml(fileUrl)}" download="${escapeHtml(clip.file || "clip.mp4")}" target="_blank" rel="noopener"
+                         class="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-elevated hover:bg-zinc-700 border border-hairline text-xs font-medium text-zinc-100 py-2 transition">
+                         <span>Open / Download MP4</span>
+                       </a>`
+                    : `<span class="w-full inline-flex items-center justify-center rounded-xl bg-elevated/50 border border-hairline text-xs text-zinc-500 py-2">
+                         MP4 link ready when served from /files
+                       </span>`
+                  }
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      // Polling logic
+      function clearPolling() {
+        if (pollTimer) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+      }
+
+      async function pollJobOnce(jid) {
+        if (!jid) return;
+        try {
+          const res = await fetch(`/api/jobs/${encodeURIComponent(jid)}`, { cache: "no-store" });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          renderJob(data);
+
+          const st = (data.status || "").toLowerCase();
+          if (st === "running" || st === "queued" || st === "processing") {
+            pollTimer = setTimeout(() => pollJobOnce(jid), 1400);
+          } else {
+            clearPolling();
+            setSubmitting(false);
+          }
+        } catch (err) {
+          clearPolling();
+          setSubmitting(false);
+          if (!demoMode) {
+            showNotice(
+              `Could not reach /api/jobs/${jid} (${err.message}). Start the Flask backend or toggle Demo Preview to inspect sample UI state.`,
+              "warn"
+            );
+          }
+        }
+      }
+
+      function inspectJob(jid) {
+        clearPolling();
+        currentJobId = jid;
+        manualJidInput.value = jid;
+        saveJobId(jid);
+
+        if (demoMode) {
+          runDemoSimulation(quickUrlInput.value.trim() || `Job ${jid}`);
+          return;
+        }
+
+        setStatusPill("queued");
+        jobStepEl.textContent = `Fetching job ${jid}...`;
+        pollJobOnce(jid);
+      }
+
+      // Demo simulation when Demo Preview is active
+      function runDemoSimulation(sourceLabel) {
+        clearPolling();
+        const jid = currentJobId || `demo${Math.random().toString(36).slice(2, 6)}`;
+        currentJobId = jid;
+        saveJobId(jid, sourceLabel);
+        demoProgress = 15;
+
+        const steps = [
+          { pct: 15, step: "Downloading source video & fetching metadata...", clips: [] },
+          { pct: 42, step: "Transcribing speech with word timestamps...", clips: [] },
+          { pct: 68, step: "Selecting high-retention moments & tracking faces...", clips: DEMO_CLIPS.slice(0, 1) },
+          { pct: 100, step: "Done: 3 vertical clips rendered", clips: DEMO_CLIPS }
+        ];
+
+        let idx = 0;
+        setSubmitting(true);
+
+        function tick() {
+          const frame = steps[Math.min(idx, steps.length - 1)];
+          const isDone = idx >= steps.length - 1;
+          renderJob({
+            id: jid,
+            status: isDone ? "done" : "running",
+            step: frame.step,
+            pct: frame.pct,
+            title: sourceLabel,
+            heatmap: true,
+            clips: frame.clips
+          });
+          if (!isDone) {
+            idx += 1;
+            pollTimer = setTimeout(tick, 750);
+          } else {
+            setSubmitting(false);
+          }
+        }
+
+        tick();
+      }
+
+      function setSubmitting(busy) {
+        generateCtaBtn.disabled = busy;
+      }
+
+      // Submit handler for both quick bar and settings form
+      async function handleStartJob(e) {
+        e.preventDefault();
+        const payload = collectPayload();
+        if (!payload.url) {
+          showNotice("Please enter a valid video URL first.", "warn");
+          quickUrlInput.focus();
+          return;
+        }
+
+        clearPolling();
+        setSubmitting(true);
+
+        if (demoMode) {
+          runDemoSimulation(payload.url);
+          return;
+        }
+
+        setStatusPill("queued");
+        jobPctEl.textContent = "0%";
+        jobProgressBar.style.width = "0%";
+        jobStepEl.textContent = "Submitting job to /api/jobs...";
+        jobTitleEl.textContent = payload.url;
+
+        try {
+          const res = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data.error || `Request failed with HTTP ${res.status}`);
+          }
+          if (!data.id) {
+            throw new Error("Backend did not return a job id");
+          }
+
+          currentJobId = data.id;
+          manualJidInput.value = data.id;
+          saveJobId(data.id, payload.url);
+          renderJob({
+            id: data.id,
+            status: data.status || "queued",
+            step: "Job queued...",
+            pct: 2,
+            title: payload.url,
+            heatmap: false,
+            clips: [],
+          });
+          pollJobOnce(data.id);
+        } catch (err) {
+          setSubmitting(false);
+          setStatusPill("error");
+          jobStepEl.textContent = err.message;
+          showNotice(
+            `Failed to start job via POST /api/jobs: ${err.message}. If the Flask server isn't running yet, click "Demo Preview" in the header to test the interface.`,
+            "warn"
+          );
+        }
+      }
+
+      quickUrlForm.addEventListener("submit", handleStartJob);
+      settingsForm.addEventListener("submit", handleStartJob);
+
+      stopPollBtn.addEventListener("click", () => {
+        if (!currentJobId) {
+          showNotice("No active Job ID to refresh.", "info");
+          return;
+        }
+        if (demoMode) {
+          renderJob({
+            id: currentJobId,
+            status: "done",
+            step: "Done: 3 vertical clips rendered",
+            pct: 100,
+            title: quickUrlInput.value.trim() || "Demo Podcast Episode",
+            heatmap: true,
+            clips: DEMO_CLIPS,
+          });
+          return;
+        }
+        pollJobOnce(currentJobId);
+      });
+
+      // Initialize saved state on load
+      syncDemoButton();
+      renderRecentJobsSelect();
+      const initialSaved = getSavedJobs();
+      if (initialSaved.length > 0) {
+        manualJidInput.value = initialSaved[0].id;
+      }
+    })();
+  </script>
+</body>
+</html>

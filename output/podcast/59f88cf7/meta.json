@@ -1,0 +1,38 @@
+{
+  "id": "59f88cf7",
+  "title": "Tom Holland Got Ghosted by Erling Haaland, Had a Jason Bourne Moment with Matt Damon on The Odyssey",
+  "url": "https://youtu.be/N3TeZQ85h8E?si=8C_ALq1FKAyn0RjD",
+  "kept": false,
+  "created": 1796468576.978257,
+  "captions": "Whisper",
+  "ranker": "Groq",
+  "clips": [
+    {
+      "file": "01_erling_haaland_ghosted_tom_holland.mp4",
+      "start": 92.9,
+      "end": 125.58,
+      "score": "AI",
+      "title": "Erling Haaland Ghosted Tom Holland",
+      "reason": "Hook: Erling Holland had no idea who Tom Holland was when he DM'd him and asked to hang out. | A surprising celebrity ghosting story with a clear punchline – no response at all – that sparks curiosity and humor.",
+      "text": "Erling Holland had no idea who Tom Holland was when he DMed him and asked to hang out. He doesn't watch movies, so he thought that he was a random person. Now, tell us the truth. Did you DM Erling Holland? Yes. Yes. And I tell you what, that is the... That is exactly the type of humbling experience that is important for actors. Yeah. You know... I'll text him. I'll take him to dinner. Not even a response. Not an excuse. Not, I'm busy tonight. I'm playing football. Nada. Nothing."
+    },
+    {
+      "file": "02_jason_bourne_fight_scene_with_matt_damon.mp4",
+      "start": 489.08,
+      "end": 503.24,
+      "score": "AI",
+      "title": "Jason Bourne Fight Scene with Matt Damon",
+      "reason": "Hook: That's Jason Bourne. | A funny, unexpected comparison while watching Matt Damon fight, delivering a punchy payoff that’s instantly shareable.",
+      "text": "And I'm watching Matt do this fight scene. And I just kind of elbowed him and went, oh, my God. That's Jason Bourne. You can't mess this up, man. You're fighting with the one only Jason Bourne. Yeah."
+    },
+    {
+      "file": "03_back_in_time_on_the_odyssey_set.mp4",
+      "start": 374.48,
+      "end": 402.92,
+      "score": "AI",
+      "title": "Back in Time on The Odyssey Set",
+      "reason": "Hook: I went over the brow of this hill and it felt like I had gone back in time. | Vivid set description ending with the surprise of meeting legends Matt Damon and Christopher Nolan, giving a strong visual and emotional payoff.",
+      "text": "I remember walking to set for the first time in Morocco and I was told by the base PA, just go over the brow of the hill and make a right. And eventually you'll meet the crew. And I went over the brow of this hill and I... It was like I had gone back in time. There was thousands of people in costume. Hundreds of boats lined up. The Trojan horse was listing in the water. Oh, my God. And I got up there and was like, there's no crew."
+    }
+  ]
+}

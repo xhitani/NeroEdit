@@ -1,0 +1,40 @@
+{
+  "id": "8f0550da",
+  "status": "error",
+  "step": "ffmpeg failed: [fc#0 @ 0x5599aa87d540] Error reinitializing filters! | Failed to inject frame into filter network: Invalid argument | Error while filtering: Invalid argument | [out#0/mp4 @ 0x5599aa92d9c0] Nothing was written into output file, because at least one of its streams received no packets.",
+  "pct": 100,
+  "title": "Tom Holland Got Ghosted by Erling Haaland, Had a Jason Bourne Moment with Matt Damon on The Odyssey",
+  "heatmap": true,
+  "clips": [
+    {
+      "file": "01_tom_holland_ghosted_by_erling_haaland.mp4",
+      "url": "/files/8f0550da/01_tom_holland_ghosted_by_erling_haaland.mp4",
+      "start": 80.76,
+      "end": 103.6,
+      "score": "AI · 9",
+      "title": "Tom Holland Ghosted by Erling Haaland",
+      "reason": "Hook: But I saw somewhere that you DMed Erling Holland. | A bold claim about two famous Hollands colliding – a celebrity ghosting story that instantly sparks curiosity and delivers the punchline that Erling didn’t even know who Tom was.",
+      "text": "If I'm making up, I'll edit this out on the show. But I saw somewhere that you DMed Erling Holland. And he didn't respond to you. Yeah. That you... Erling Holland had no idea who Tom Holland was when he DMed him and asked to hang out. He doesn't watch movies, so he thought that he was a random person. Now, tell us the truth."
+    },
+    {
+      "file": "02_time_travel_set_trojan_horse_chaos.mp4",
+      "url": "/files/8f0550da/02_time_travel_set_trojan_horse_chaos.mp4",
+      "start": 374.38,
+      "end": 402.92,
+      "score": "AI · 8",
+      "title": "Time‑Travel Set: Trojan Horse Chaos",
+      "reason": "Hook: I walked over the brow of this hill and I… it was like I had gone back in time. | Vivid, cinematic description of a massive set with a Trojan horse, the feeling of stepping onto another era, and the surprise of “no crew” that hooks viewers and ends with the awe‑inducing reveal.",
+      "text": "I remember walking to set for the first time in Morocco and I was told by the base PA, just go over the brow of the hill and make a right. And eventually you'll meet the crew. And I went over the brow of this hill and I... It was like I had gone back in time. There was thousands of people in costume. Hundreds of boats lined up. The Trojan horse was listing in the water. Oh, my God. And I got up there and was like, there's no crew."
+    },
+    {
+      "file": "03_we_moved_spider_man_for_the_odyssey.mp4",
+      "url": "/files/8f0550da/03_we_moved_spider_man_for_the_odyssey.mp4",
+      "start": 266.56,
+      "end": 287.5,
+      "score": "AI · 7",
+      "title": "We Moved Spider‑Man for The Odyssey",
+      "reason": "Hook: We had to literally move Spider‑Man. | Behind‑the‑scenes drama of a blockbuster star being shifted for a new epic; the unexpected sacrifice of a beloved character creates intrigue and a satisfying payoff.",
+      "text": "We had to literally move Spider-Man. The start date was like the same date. So I had to call the studio and thank you, Tom Rothman, who is an absolute legend. He is a good man. And I love him to bits, because without Tom I wouldn't have been able to make this movie. But he literally moved Spider-Man so that I could be a part of this film. Because these are good problems they have."
+    }
+  ]
+}

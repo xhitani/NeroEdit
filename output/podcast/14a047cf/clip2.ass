@@ -1,0 +1,19 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,64,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,560,0
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.15,0:00:00.93,Default,,0,0,0,,And I just kind
+Dialogue: 0,0:00:00.93,0:00:01.71,Default,,0,0,0,,of elbowed him and
+Dialogue: 0,0:00:01.71,0:00:03.45,Default,,0,0,0,,went, oh, my God.
+Dialogue: 0,0:00:04.45,0:00:08.07,Default,,0,0,0,,That's Jason Bourne. You
+Dialogue: 0,0:00:08.07,0:00:09.01,Default,,0,0,0,,can't mess this up,
+Dialogue: 0,0:00:09.03,0:00:10.31,Default,,0,0,0,,man. You're fighting with
+Dialogue: 0,0:00:10.31,0:00:11.07,Default,,0,0,0,,the one only Jason
+Dialogue: 0,0:00:11.07,0:00:11.69,Default,,0,0,0,,Bourne. Yeah.

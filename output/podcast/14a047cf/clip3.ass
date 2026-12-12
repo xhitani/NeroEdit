@@ -1,0 +1,25 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,64,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,560,0
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.15,0:00:01.55,Default,,0,0,0,,We had to literally
+Dialogue: 0,0:00:01.55,0:00:04.11,Default,,0,0,0,,move Spider -Man. The
+Dialogue: 0,0:00:04.11,0:00:04.93,Default,,0,0,0,,start date was like
+Dialogue: 0,0:00:04.93,0:00:06.89,Default,,0,0,0,,the same date. So
+Dialogue: 0,0:00:06.89,0:00:07.79,Default,,0,0,0,,I had to call
+Dialogue: 0,0:00:07.79,0:00:09.05,Default,,0,0,0,,the studio and thank
+Dialogue: 0,0:00:09.05,0:00:10.13,Default,,0,0,0,,you, Tom Rothman, who
+Dialogue: 0,0:00:10.13,0:00:11.29,Default,,0,0,0,,is an absolute legend.
+Dialogue: 0,0:00:11.53,0:00:11.87,Default,,0,0,0,,He is a good
+Dialogue: 0,0:00:11.87,0:00:11.93,Default,,0,0,0,,man. And I love
+Dialogue: 0,0:00:11.93,0:00:12.25,Default,,0,0,0,,him to bits, because
+Dialogue: 0,0:00:12.25,0:00:12.99,Default,,0,0,0,,without Tom I wouldn't
+Dialogue: 0,0:00:12.99,0:00:13.51,Default,,0,0,0,,have been able to
+Dialogue: 0,0:00:13.51,0:00:14.09,Default,,0,0,0,,make this movie.

@@ -1,0 +1,46 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Karaoke,DejaVu Sans,64,&H0000FFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Title,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,0,8,70,70,170,0
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.25,0:00:01.45,Default,,0,0,0,,Oh, really? He's probably
+Dialogue: 0,0:00:01.45,0:00:02.13,Default,,0,0,0,,hurting a little bit.
+Dialogue: 0,0:00:02.15,0:00:02.77,Default,,0,0,0,,A little bit. But
+Dialogue: 0,0:00:02.77,0:00:03.73,Default,,0,0,0,,he's a professional. He's
+Dialogue: 0,0:00:03.73,0:00:04.85,Default,,0,0,0,,incredible. I mean, he's
+Dialogue: 0,0:00:04.85,0:00:06.21,Default,,0,0,0,,an absolute legend. He's
+Dialogue: 0,0:00:06.21,0:00:07.53,Default,,0,0,0,,a legend. Well, we
+Dialogue: 0,0:00:07.53,0:00:08.43,Default,,0,0,0,,both said that. Jinx.
+Dialogue: 0,0:00:08.95,0:00:09.53,Default,,0,0,0,,It's like looking in
+Dialogue: 0,0:00:09.53,0:00:10.37,Default,,0,0,0,,the mirror. No way.
+Dialogue: 0,0:00:10.59,0:00:12.63,Default,,0,0,0,,Yeah. Let's talk about
+Dialogue: 0,0:00:12.63,0:00:13.91,Default,,0,0,0,,the odyssey. Oh, my
+Dialogue: 0,0:00:13.91,0:00:15.85,Default,,0,0,0,,gosh. I got to
+Dialogue: 0,0:00:15.85,0:00:17.29,Default,,0,0,0,,see it a couple
+Dialogue: 0,0:00:17.29,0:00:17.89,Default,,0,0,0,,of weeks ago and
+Dialogue: 0,0:00:17.89,0:00:19.05,Default,,0,0,0,,it is massive. It
+Dialogue: 0,0:00:19.05,0:00:19.81,Default,,0,0,0,,is as big as
+Dialogue: 0,0:00:19.81,0:00:21.21,Default,,0,0,0,,everything is said. It's
+Dialogue: 0,0:00:21.21,0:00:23.61,Default,,0,0,0,,giant. Like, tell me
+Dialogue: 0,0:00:23.61,0:00:24.89,Default,,0,0,0,,about getting that initial
+Dialogue: 0,0:00:24.89,0:00:26.01,Default,,0,0,0,,phone call to work
+Dialogue: 0,0:00:26.01,0:00:27.19,Default,,0,0,0,,with Christopher Nolan. You
+Dialogue: 0,0:00:27.19,0:00:27.93,Default,,0,0,0,,go, oh, my gosh.
+Dialogue: 0,0:00:28.31,0:00:29.43,Default,,0,0,0,,Is it vague? Was
+Dialogue: 0,0:00:29.43,0:00:30.35,Default,,0,0,0,,it secretive? Or do
+Dialogue: 0,0:00:30.35,0:00:31.09,Default,,0,0,0,,you know what you're
+Dialogue: 0,0:00:31.09,0:00:32.95,Default,,0,0,0,,doing exactly? Honestly, I
+Dialogue: 0,0:00:32.95,0:00:33.57,Default,,0,0,0,,thought he was supposed
+Dialogue: 0,0:00:33.57,0:00:35.03,Default,,0,0,0,,to call Timothy Shalamey.
+Dialogue: 0,0:00:35.09,0:00:36.39,Default,,0,0,0,,Oh, wow. It's the
+Dialogue: 0,0:00:36.39,0:00:38.69,Default,,0,0,0,,honest truth. Yeah. He
+Dialogue: 0,0:00:38.69,0:00:40.31,Default,,0,0,0,,DMed him. He DMed
+Dialogue: 0,0:00:40.31,0:00:40.67,Default,,0,0,0,,him. Yeah.

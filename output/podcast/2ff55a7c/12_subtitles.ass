@@ -1,0 +1,76 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Karaoke,DejaVu Sans,64,&H0000FFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Title,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,0,8,70,70,170,0
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.25,0:00:01.19,Default,,0,0,0,,I mean I definitely
+Dialogue: 0,0:00:01.19,0:00:01.87,Default,,0,0,0,,could have been guided
+Dialogue: 0,0:00:01.87,0:00:03.71,Default,,0,0,0,,better from up until
+Dialogue: 0,0:00:03.71,0:00:04.33,Default,,0,0,0,,the age of 12
+Dialogue: 0,0:00:04.33,0:00:05.09,Default,,0,0,0,,like I said I
+Dialogue: 0,0:00:05.09,0:00:08.90,Default,,0,0,0,,was kind of raising
+Dialogue: 0,0:00:08.90,0:00:09.86,Default,,0,0,0,,myself in a way
+Dialogue: 0,0:00:10.28,0:00:10.90,Default,,0,0,0,,like I had no
+Dialogue: 0,0:00:10.90,0:00:12.88,Default,,0,0,0,,rules at seven years
+Dialogue: 0,0:00:12.88,0:00:14.00,Default,,0,0,0,,old most people have
+Dialogue: 0,0:00:14.00,0:00:14.66,Default,,0,0,0,,a time they have
+Dialogue: 0,0:00:14.66,0:00:15.04,Default,,0,0,0,,to be in the
+Dialogue: 0,0:00:15.04,0:00:16.48,Default,,0,0,0,,house I had a
+Dialogue: 0,0:00:16.48,0:00:16.96,Default,,0,0,0,,key and I could
+Dialogue: 0,0:00:16.96,0:00:17.68,Default,,0,0,0,,come back whenever I
+Dialogue: 0,0:00:17.68,0:00:19.14,Default,,0,0,0,,wanted if I'd had
+Dialogue: 0,0:00:19.14,0:00:22.38,Default,,0,0,0,,an actual adult who
+Dialogue: 0,0:00:22.38,0:00:24.12,Default,,0,0,0,,was responsible for their
+Dialogue: 0,0:00:24.12,0:00:25.96,Default,,0,0,0,,kid in the term
+Dialogue: 0,0:00:25.96,0:00:27.52,Default,,0,0,0,,just normal stuff like
+Dialogue: 0,0:00:27.52,0:00:28.58,Default,,0,0,0,,that like I don't
+Dialogue: 0,0:00:28.58,0:00:29.56,Default,,0,0,0,,blame my mum for
+Dialogue: 0,0:00:29.56,0:00:32.24,Default,,0,0,0,,that because like I
+Dialogue: 0,0:00:32.24,0:00:33.64,Default,,0,0,0,,said like I'd understand
+Dialogue: 0,0:00:33.64,0:00:35.20,Default,,0,0,0,,her more and I
+Dialogue: 0,0:00:35.20,0:00:36.08,Default,,0,0,0,,never really did blame
+Dialogue: 0,0:00:36.08,0:00:37.48,Default,,0,0,0,,her in that sense
+Dialogue: 0,0:00:37.94,0:00:39.42,Default,,0,0,0,,I always look at
+Dialogue: 0,0:00:39.42,0:00:40.28,Default,,0,0,0,,myself first and I
+Dialogue: 0,0:00:40.28,0:00:41.06,Default,,0,0,0,,was trying to explain
+Dialogue: 0,0:00:41.06,0:00:41.82,Default,,0,0,0,,this to them at
+Dialogue: 0,0:00:41.82,0:00:43.14,Default,,0,0,0,,this place that I
+Dialogue: 0,0:00:43.14,0:00:43.88,Default,,0,0,0,,find it hard to
+Dialogue: 0,0:00:43.88,0:00:44.96,Default,,0,0,0,,blame anyone else for
+Dialogue: 0,0:00:44.96,0:00:46.80,Default,,0,0,0,,what I've done because
+Dialogue: 0,0:00:46.80,0:00:47.28,Default,,0,0,0,,that's just who I
+Dialogue: 0,0:00:47.28,0:00:48.04,Default,,0,0,0,,am I always take
+Dialogue: 0,0:00:48.04,0:00:49.24,Default,,0,0,0,,responsibility if I'm not
+Dialogue: 0,0:00:49.24,0:00:49.92,Default,,0,0,0,,playing well I'm the
+Dialogue: 0,0:00:49.92,0:00:51.18,Default,,0,0,0,,first one like no
+Dialogue: 0,0:00:51.18,0:00:51.74,Default,,0,0,0,,one will be hard
+Dialogue: 0,0:00:51.74,0:00:52.34,Default,,0,0,0,,on me than what
+Dialogue: 0,0:00:52.34,0:00:53.74,Default,,0,0,0,,I am so if
+Dialogue: 0,0:00:53.74,0:00:54.62,Default,,0,0,0,,something's not going right
+Dialogue: 0,0:00:54.62,0:00:55.76,Default,,0,0,0,,no matter how many
+Dialogue: 0,0:00:55.76,0:00:56.72,Default,,0,0,0,,people say I've already
+Dialogue: 0,0:00:56.72,0:00:59.94,Default,,0,0,0,,judged myself but I
+Dialogue: 0,0:00:59.94,0:01:00.38,Default,,0,0,0,,don't think you could
+Dialogue: 0,0:01:00.38,0:01:01.52,Default,,0,0,0,,like the mistakes I've
+Dialogue: 0,0:01:01.52,0:01:02.42,Default,,0,0,0,,made I've never judged
+Dialogue: 0,0:01:02.42,0:01:03.80,Default,,0,0,0,,myself from them mistakes
+Dialogue: 0,0:01:04.42,0:01:05.42,Default,,0,0,0,,I've always judged myself
+Dialogue: 0,0:01:05.42,0:01:06.06,Default,,0,0,0,,from okay how did
+Dialogue: 0,0:01:06.06,0:01:06.62,Default,,0,0,0,,I learn from this
+Dialogue: 0,0:01:06.62,0:01:07.18,Default,,0,0,0,,what did I do
+Dialogue: 0,0:01:07.70,0:01:08.50,Default,,0,0,0,,and it wasn't always
+Dialogue: 0,0:01:08.50,0:01:10.54,Default,,0,0,0,,the best and that
+Dialogue: 0,0:01:10.54,0:01:11.08,Default,,0,0,0,,was hard for me
+Dialogue: 0,0:01:11.08,0:01:11.98,Default,,0,0,0,,but I think from
+Dialogue: 0,0:01:11.98,0:01:12.60,Default,,0,0,0,,now what I'm doing
+Dialogue: 0,0:01:12.60,0:01:14.06,Default,,0,0,0,,is with what I've
+Dialogue: 0,0:01:14.06,0:01:15.34,Default,,0,0,0,,done over these past
+Dialogue: 0,0:01:15.34,0:01:16.02,Default,,0,0,0,,few months

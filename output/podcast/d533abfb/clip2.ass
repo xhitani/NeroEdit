@@ -1,0 +1,36 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Karaoke,DejaVu Sans,64,&H0000FFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Title,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,0,8,70,70,170,0
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.15,0:00:01.41,Default,,0,0,0,,I remember walking to
+Dialogue: 0,0:00:01.41,0:00:02.23,Default,,0,0,0,,set for the first
+Dialogue: 0,0:00:02.23,0:00:05.97,Default,,0,0,0,,time in Morocco and
+Dialogue: 0,0:00:05.97,0:00:06.87,Default,,0,0,0,,I was told by
+Dialogue: 0,0:00:06.87,0:00:08.17,Default,,0,0,0,,the base PA, just
+Dialogue: 0,0:00:08.17,0:00:08.73,Default,,0,0,0,,go over the brow
+Dialogue: 0,0:00:08.73,0:00:09.37,Default,,0,0,0,,of the hill and
+Dialogue: 0,0:00:09.37,0:00:10.59,Default,,0,0,0,,make a right. And
+Dialogue: 0,0:00:10.59,0:00:11.59,Default,,0,0,0,,eventually you'll meet the
+Dialogue: 0,0:00:11.59,0:00:13.03,Default,,0,0,0,,crew. And I went
+Dialogue: 0,0:00:13.03,0:00:13.79,Default,,0,0,0,,over the brow of
+Dialogue: 0,0:00:13.79,0:00:15.71,Default,,0,0,0,,this hill and I...
+Dialogue: 0,0:00:15.71,0:00:16.51,Default,,0,0,0,,It was like I
+Dialogue: 0,0:00:16.51,0:00:17.21,Default,,0,0,0,,had gone back in
+Dialogue: 0,0:00:17.21,0:00:19.37,Default,,0,0,0,,time. There was thousands
+Dialogue: 0,0:00:19.37,0:00:20.89,Default,,0,0,0,,of people in costume.
+Dialogue: 0,0:00:21.47,0:00:22.73,Default,,0,0,0,,Hundreds of boats lined
+Dialogue: 0,0:00:22.73,0:00:23.77,Default,,0,0,0,,up. The Trojan horse
+Dialogue: 0,0:00:23.77,0:00:24.75,Default,,0,0,0,,was listing in the
+Dialogue: 0,0:00:24.75,0:00:25.87,Default,,0,0,0,,water. Oh, my God.
+Dialogue: 0,0:00:25.87,0:00:26.31,Default,,0,0,0,,And I got up
+Dialogue: 0,0:00:26.31,0:00:26.85,Default,,0,0,0,,there and was like,
+Dialogue: 0,0:00:27.13,0:00:28.19,Default,,0,0,0,,there's no crew.

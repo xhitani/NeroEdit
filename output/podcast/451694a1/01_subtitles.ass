@@ -1,0 +1,37 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Karaoke,DejaVu Sans,64,&H0000FFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,320,0
+Style: Title,DejaVu Sans,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,0,8,70,70,170,0
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.61,Default,,0,0,0,,from... If I'm making
+Dialogue: 0,0:00:00.61,0:00:01.31,Default,,0,0,0,,up, I'll edit this
+Dialogue: 0,0:00:01.31,0:00:01.71,Default,,0,0,0,,out on the show.
+Dialogue: 0,0:00:01.95,0:00:03.43,Default,,0,0,0,,But I saw somewhere
+Dialogue: 0,0:00:03.43,0:00:05.59,Default,,0,0,0,,that you DMed Erling
+Dialogue: 0,0:00:05.59,0:00:06.79,Default,,0,0,0,,Holland. And he didn't
+Dialogue: 0,0:00:06.79,0:00:07.97,Default,,0,0,0,,respond to you. Yeah.
+Dialogue: 0,0:00:11.25,0:00:12.83,Default,,0,0,0,,That you... Erling Holland
+Dialogue: 0,0:00:12.83,0:00:13.79,Default,,0,0,0,,had no idea who
+Dialogue: 0,0:00:13.79,0:00:14.95,Default,,0,0,0,,Tom Holland was when
+Dialogue: 0,0:00:14.95,0:00:15.69,Default,,0,0,0,,he DMed him and
+Dialogue: 0,0:00:15.69,0:00:16.39,Default,,0,0,0,,asked to hang out.
+Dialogue: 0,0:00:16.93,0:00:18.25,Default,,0,0,0,,He doesn't watch movies,
+Dialogue: 0,0:00:18.25,0:00:18.89,Default,,0,0,0,,so he thought that
+Dialogue: 0,0:00:18.89,0:00:19.49,Default,,0,0,0,,he was a random
+Dialogue: 0,0:00:19.49,0:00:22.29,Default,,0,0,0,,person. Now, tell us
+Dialogue: 0,0:00:22.29,0:00:23.19,Default,,0,0,0,,the truth. Did you
+Dialogue: 0,0:00:23.19,0:00:26.07,Default,,0,0,0,,DM Erling Holland? Yes.
+Dialogue: 0,0:00:27.19,0:00:28.33,Default,,0,0,0,,Yes. And I tell
+Dialogue: 0,0:00:28.33,0:00:29.37,Default,,0,0,0,,you what, that is
+Dialogue: 0,0:00:29.37,0:00:30.49,Default,,0,0,0,,the... That is exactly
+Dialogue: 0,0:00:30.49,0:00:31.73,Default,,0,0,0,,the type of humbling
+Dialogue: 0,0:00:31.73,0:00:33.27,Default,,0,0,0,,experience that is important
+Dialogue: 0,0:00:33.27,0:00:33.91,Default,,0,0,0,,for actors.
