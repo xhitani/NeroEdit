@@ -17,3 +17,4 @@ outputs/
 downloads/
 temp/
 output/
+.groq_key
