@@ -1498,6 +1498,8 @@ def run_job(jid, opts):
             pct=100,
             clips=rendered_clips
         )
+        for src in source_files(jid):  # free space: remove the download
+            os.remove(src)
 
     except JobCancelled:
         if opts["delete_source"]:
