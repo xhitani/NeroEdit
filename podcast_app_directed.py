@@ -686,7 +686,7 @@ def llm_pick(segs, rule_picks, count, min_len, max_len, title, guidance):
     for idx, c in enumerate(candidates):
         lines.append(
             f"CANDIDATE {idx}: {c['start']:.2f}-{c['end']:.2f} "
-            f"({c['end']-c['start']:.1f}s)\n{c['text']}"
+            f"({c['end']-c['start']:.1f}s){c.get('audio_note', '')}\n{c['text']}"
         )
     candidate_text = "\n\n".join(lines)
     prompt = f"""You are the final editor for a TikTok/Reels/Shorts podcast clipper.
@@ -702,6 +702,7 @@ Choose candidates using these rules, in this order:
 5. Prefer specific names, numbers, conflict, humor, surprise and quotable lines.
 6. Do not choose overlapping or near-duplicate moments. Spread selections across the source.
 7. Do not invent facts and do not change the candidate timestamps.
+8. AUDIO shows measured reactions and energy. Use it to decide between similarly strong candidates.
 
 Return JSON ONLY:
 {{"clips":[{{"candidate":3,"score":9,"title":"short title","hook":"why the opening works","payoff":"what lands","reason":"brief editorial reason"}}]}}
@@ -1373,6 +1374,8 @@ def run_job(jid, opts):
         rule_picks, _ = pick_clips(
             segs, heat, opts["count"], opts["min_len"], opts["max_len"]
         )
+        import signals
+        signals.add_audio_signals(video, segs, rule_picks)
         # rule_picks is a POOL of candidates for the AI to choose from, not the answer
         selected = rule_picks[:opts["count"]]
 
