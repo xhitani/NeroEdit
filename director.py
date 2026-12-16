@@ -236,6 +236,18 @@ def _who(slots, samples, t0, t1, W):
     """Slot index of whoever talks in [t0, t1], or "both"."""
     if len(slots) == 1:
         return 0
+    if any("asd" in s for s in samples):
+        talk, seen = [0] * len(slots), [0] * len(slots)
+        for s in samples:
+            if t0 - 0.1 <= s["t"] <= t1:
+                for f in s.get("asd", []):
+                    k = min(range(len(slots)), key=lambda i: abs(slots[i]["cx"] - f["cx"]))
+                    if abs(slots[k]["cx"] - f["cx"]) <= SLOT_GAP * W:
+                        seen[k] += 1
+                        talk[k] += f["score"] > 0
+        frac = [talk[k] / seen[k] if seen[k] else 0.0 for k in range(len(slots))]
+        hi, lo = max(frac), min(frac)
+        return frac.index(hi) if hi >= 0.3 and hi >= 2 * lo else "both"
     acc, cnt = [0.0] * len(slots), [0] * len(slots)
     for s in samples:
         if t0 - 0.1 <= s["t"] <= t1:
@@ -291,6 +303,28 @@ def _plan_shot(ts, te, slots, samples, runs, W):
         return [{"t0": ts, "t1": te, "lay": ("fit",), "slots": slots}]
     if len(slots) == 1:
         return [{"t0": ts, "t1": te, "lay": ("single", 0), "slots": slots}]
+    if any(s.get("asd") for s in samples):
+        starts, cand, since, n = [], None, ts, 0
+        for s in samples:
+            on = set()
+            for f in s.get("asd", []):
+                k = min(range(len(slots)), key=lambda i: abs(slots[i]["cx"] - f["cx"]))
+                if f["score"] > 0 and abs(slots[k]["cx"] - f["cx"]) <= SLOT_GAP * W:
+                    on.add(k)
+            if not on:              # silence: stay on the current layout
+                cand, n = None, 0
+                continue
+            lay = ("both",) if len(on) > 1 else ("single", on.pop())
+            if lay != cand:
+                cand, since, n = lay, s["t"], 0
+            n += 1
+            if n >= 3 and (not starts or starts[-1][1] != lay):   # about 0.36 s
+                t0 = max(starts[-1][0] + 0.05, since - PRE_ROLL) if starts else ts
+                starts.append((min(te - 0.02, t0), lay))
+        starts = starts or [(ts, ("both",))]
+        ends = [t for t, _ in starts[1:]] + [te]
+        return _smooth([{"t0": t0, "t1": t1, "lay": l, "slots": slots}
+                        for (t0, l), t1 in zip(starts, ends)])
     picks = []
     for r0, r1 in runs:
         if r1 <= ts or r0 >= te:
@@ -331,6 +365,16 @@ def plan(video, a, b, words, base):
     if not any(s["faces"] for s in samples):
         print("[director] no faces found; using the old tracker", flush=True)
         return None
+    try:
+        import talknet_asd
+        asd = talknet_asd.analyze(video, a, b, should_stop)
+        for s in samples:
+            s["asd"] = [f for f in asd if abs(f["t"] - s["t"]) <= 0.06]
+        print(f"[director] TalkNet scored {len(asd)} face frames", flush=True)
+    except Exception as e:  # noqa: BLE001
+        if should_stop():
+            raise
+        print(f"[director] TalkNet unavailable ({e}); using mouth motion", flush=True)
     cw = _even(H * 9 / 16)
     bw = _even(min(W, H * 9 / 8))
     bounds = [0.0] + [c for c in cuts if 0.0 < c < dur] + [dur]
@@ -379,7 +423,7 @@ def describe(p):
 
 # ---------------------------------------------------------------- rendering
 def _segment_chain(i, s, p):
-    head = f"[v{i}]trim=start={s['t0']:.3f}:end={s['t1']:.3f},setpts=PTS-STARTPTS,"
+    head = f"[v{i}]trim=start={max(0.0, s['t0'] - 0.017):.3f}:end={s['t1'] - 0.017:.3f},setpts=PTS-STARTPTS,"
     tail = f"setsar=1,format=yuv420p[s{i}]"
     if s["mode"] == "single":
         y = (p["H"] - p["ch"]) // 2

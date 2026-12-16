@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import uuid
 
 import numpy as np
@@ -54,16 +55,23 @@ def check_cancel():
 if director is not None:
     director.should_stop = cancelled
 
+try:
+    import football  # goal finder + action-following camera; see football.py
+except Exception as _football_error:  # missing file or OpenCV: the podcast clipper still works
+    football = None
+    print(f"[football] not available: {_football_error}", flush=True)
+
 BASE = os.path.dirname(os.path.abspath(__file__))
-IN_DIR = os.path.join(BASE, "input")
-OUT_DIR = os.path.join(BASE, "output", "podcast")
+DATA_DIR = os.environ.get("CLIPPER_DATA") or BASE     # Docker: a mounted volume such as /data
+IN_DIR = os.path.join(DATA_DIR, "input")
+OUT_DIR = os.path.join(DATA_DIR, "output", "podcast")
 FRONTEND_FILE = os.path.join(BASE, "vertical_studio_podcast_clipper_frontend.html")
 
 os.makedirs(IN_DIR, exist_ok=True)
 os.makedirs(OUT_DIR, exist_ok=True)
 
 HOST = os.environ.get("PODCAST_HOST", "0.0.0.0")
-PORT = int(os.environ.get("PODCAST_PORT", "5050"))
+PORT = int(os.environ.get("PODCAST_PORT", "5001"))
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 LLM_MAX_CHARS = 300000
 VIDEO_EXT = (".mp4", ".mkv", ".webm", ".mov")
@@ -86,18 +94,78 @@ _model_lock = threading.Lock()
 
 # ---------------------------------------------------------------- helpers
 
-def run(cmd):
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    while True:
-        try:
-            out, err = proc.communicate(timeout=0.4)
-            break
-        except subprocess.TimeoutExpired:
+def _clock(sec):
+    """72.0 -> '1:12', 5400 -> '1:30:00'"""
+    m, s = divmod(int(max(0, sec)), 60)
+    h, m = divmod(m, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def is_public_url(url):
+    """False for addresses on this machine or a private network (the server would otherwise
+    fetch them for anyone who can reach this page). Set ALLOW_PRIVATE_URLS=1 to switch it off."""
+    if os.environ.get("ALLOW_PRIVATE_URLS") == "1":
+        return True
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+    try:
+        host = urlparse(url).hostname
+        if not host:
+            return False
+        infos = socket.getaddrinfo(host, None)
+    except (OSError, ValueError):
+        return False                      # cannot be resolved, so the downloader would fail anyway
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+                or ip.is_multicast or ip.is_unspecified):
+            return False
+    return True
+
+
+def run(cmd, on_line=None):
+    """Run a command and return a CompletedProcess.
+
+    Output is read while the command runs, so `on_line` can report progress (yt-dlp prints
+    percentages), and the command is killed as soon as the job is stopped."""
+    import collections
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, errors="replace", bufsize=1)
+    out_lines = collections.deque(maxlen=400)
+    err_lines = collections.deque(maxlen=400)
+
+    def pump(stream, sink):
+        for line in stream:
+            sink.append(line)
+            if on_line is not None:
+                try:
+                    on_line(line)
+                except Exception:  # noqa: BLE001 - progress reporting must never break the command
+                    pass
+
+    pumps = [threading.Thread(target=pump, args=(proc.stdout, out_lines), daemon=True),
+             threading.Thread(target=pump, args=(proc.stderr, err_lines), daemon=True)]
+    for t in pumps:
+        t.start()
+    try:
+        while proc.poll() is None:
             if cancelled():
                 proc.kill()
-                proc.communicate()
                 raise JobCancelled()
-    p = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+            time.sleep(0.2)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+        for t in pumps:
+            t.join(timeout=2)
+        for stream in (proc.stdout, proc.stderr):          # do not leak the pipes
+            try:
+                stream.close()
+            except Exception:  # noqa: BLE001
+                pass
+    p = subprocess.CompletedProcess(cmd, proc.returncode, "".join(out_lines), "".join(err_lines))
     if p.returncode != 0:
         tail = (p.stderr or p.stdout or "").strip().splitlines()[-4:]
         raise RuntimeError(
@@ -257,12 +325,22 @@ def normalize_segments_names(segs, title, guidance=""):
 def download(url, jid, want_subs):
     tmpl = os.path.join(IN_DIR, f"job_{jid}.%(ext)s")
 
+    last_pct = [-1]
+
+    def on_progress(line):
+        m = re.search(r"\[download\]\s+(\d+(?:\.\d+)?)%", line)
+        if m and int(float(m.group(1))) != last_pct[0]:
+            last_pct[0] = int(float(m.group(1)))
+            update_job(jid, step=f"Downloading the video... {last_pct[0]}%")
+
+    # H.264 first: VP9/AV1 often cannot be decoded by OpenCV, which the camera tracking needs
     run([
-        sys.executable, "-m", "yt_dlp", "--no-playlist",
-        "-f", "bv*[height<=720]+ba/b[height<=720]",
+        sys.executable, "-m", "yt_dlp", "--no-playlist", "--newline",
+        "-f", ("bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720][vcodec^=avc1]+ba"
+               "/bv*[height<=720]+ba/b[height<=720]"),
         "--merge-output-format", "mp4",
         "--write-info-json", "-o", tmpl, url
-    ])
+    ], on_line=on_progress)
 
     if want_subs:
         try:
@@ -350,6 +428,9 @@ def transcribe(video, title, size, guidance=""):
     ).stdout
 
     audio = np.frombuffer(raw, dtype=np.float32)
+    total = len(audio) / 16000.0
+    report_jid = getattr(_tl, "jid", None)
+    last_report = 0.0
 
     segs, _ = get_model(size).transcribe(
         audio,
@@ -362,6 +443,9 @@ def transcribe(video, title, size, guidance=""):
 
     for s in segs:
         check_cancel()
+        if report_jid and time.time() - last_report > 2.0:
+            last_report = time.time()
+            update_job(report_jid, step=f"Transcribing... {_clock(s.end)} of {_clock(total)}")
         for w in (s.words or []):
             if w.start is not None and w.end is not None:
                 words.append({
@@ -575,17 +659,27 @@ def pick_clips(segs, heat, count, min_len, max_len):
     return pool, len(candidates)
 
 
+def groq_api_key():
+    """GROQ_API_KEY, else a Docker secret (/run/secrets/groq_key), else the .groq_key file."""
+    key = (os.environ.get("GROQ_API_KEY") or "").strip()
+    if key:
+        return key
+    for path in ("/run/secrets/groq_key", os.path.join(BASE, ".groq_key")):
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                key = f.read().strip()
+            if key:
+                return key
+    return ""
+
+
 def llm_pick(segs, rule_picks, count, min_len, max_len, title, guidance):
     """Ask Groq to rank pre-built candidates instead of inventing timestamps."""
-    keyfile = os.path.join(BASE, ".groq_key")
-    if not os.path.isfile(keyfile) or not rule_picks:
+    api_key = groq_api_key()
+    if not api_key or not rule_picks:
         return None
 
     from groq import Groq
-    with open(keyfile, encoding="utf-8") as f:
-        api_key = f.read().strip()
-    if not api_key:
-        return None
 
     candidates = rule_picks[:max(30, count * 10)]
     lines = []
@@ -1441,6 +1535,7 @@ def run_job(jid, opts):
 # ---------------------------------------------------------------- routes
 
 STOP_BUTTON_HTML = r"""
+<a id="football-link" href="/football" style="position:fixed;right:20px;top:16px;z-index:99999;padding:9px 16px;border-radius:999px;border:1px solid #f5a000;background:#17120a;color:#f5a000;font:600 14px system-ui,sans-serif;text-decoration:none">&#9917; Football goals</a>
 <script id="stop-job-script">
 (() => {
   let jobId = null;
@@ -1505,6 +1600,8 @@ def create_job():
 
     if not opts["url"] or not re.match(r"^https?://", opts["url"], re.I):
         return jsonify({"error": "A valid http(s) video URL is required"}), 400
+    if not is_public_url(opts["url"]):
+        return jsonify({"error": "That address is not a public website (private-network addresses are blocked)"}), 400
 
     jid = uuid.uuid4().hex[:8]
     job_record = {
@@ -1562,6 +1659,21 @@ def serve_clip(jid, filename):
     if not os.path.isfile(file_path):
         abort(404)
     return send_from_directory(directory, filename, as_attachment=False)
+
+
+if football is not None:
+    from types import SimpleNamespace
+    football.register(app, SimpleNamespace(
+        JOBS=JOBS, JOBS_LOCK=JOBS_LOCK, OUT_DIR=OUT_DIR, BASE=BASE,
+        update_job=update_job, get_job=get_job, save_meta=save_meta,
+        download=download, transcribe=transcribe, render_clip=render_clip,
+        unique_filename=unique_filename, remove_sources=remove_sources,
+        begin=lambda jid: (setattr(_tl, "jid", jid), _RUNNING.add(jid)),
+        end=lambda jid: (_RUNNING.discard(jid), _CANCEL.pop(jid, None)),
+        running_jobs=lambda: bool(_RUNNING),
+        cancelled=cancelled, check_cancel=check_cancel, JobCancelled=JobCancelled,
+        url_ok=is_public_url,
+    ))
 
 
 if __name__ == "__main__":
