@@ -1,3 +1,5 @@
+import faulthandler, signal
+faulthandler.register(signal.SIGUSR1)
 #!/usr/bin/env python3
 """Podcast / interview -> vertical short clips.
 
@@ -322,7 +324,7 @@ def normalize_segments_names(segs, title, guidance=""):
     return segs
 
 
-def download(url, jid, want_subs):
+def _download_once(url, jid, want_subs):
     tmpl = os.path.join(IN_DIR, f"job_{jid}.%(ext)s")
 
     last_pct = [-1]
@@ -378,6 +380,18 @@ def download(url, jid, want_subs):
     return video, title, heat, vtt
 
 
+def download(url, jid, want_subs):
+    for attempt in range(1, 4):
+        try:
+            return _download_once(url, jid, want_subs)
+        except RuntimeError as e:
+            if attempt == 3 or not re.search(r"HTTP Error (403|503)", str(e)):
+                raise
+            print(f"[download] attempt {attempt} refused, retrying", flush=True)
+            update_job(jid, step=f"YouTube refused, retrying ({attempt + 1} of 3)...")
+            time.sleep(20 * attempt)
+
+
 def build_sentences(words):
     sents, cur = [], []
 
@@ -417,7 +431,7 @@ def build_whisper_prompt(title, guidance=""):
     return prompt[:500] if prompt else None
 
 
-def transcribe(video, title, size, guidance=""):
+def transcribe(video, title, size, guidance="", translate=False):
     raw = subprocess.run(
         [
             "ffmpeg", "-v", "error", "-i", video,
@@ -436,7 +450,8 @@ def transcribe(video, title, size, guidance=""):
         audio,
         word_timestamps=True,
         vad_filter=True,
-        initial_prompt=build_whisper_prompt(title, guidance)
+        initial_prompt=build_whisper_prompt(title, guidance),
+        task="translate" if translate else "transcribe"
     )
 
     words = []
@@ -1215,8 +1230,12 @@ def frame_filter(o, track_expr=None):
     )
 
 
+def parse_options(payload):
+    return game_mode.adjust(stream_mode.adjust(_parse_options_base(payload), payload), payload)
+
+
 def render_clip(video, a, b, out, ass, o, track_expr=None):
-    vf = frame_filter(o, track_expr)
+    vf = (game_mode.filter(video, o) if o.get("layout") == "game" else stream_mode.filter(video, o) if o.get("layout") == "stream" else None) or frame_filter(o, track_expr)
 
     if ass:
         esc = (
@@ -1295,7 +1314,7 @@ def save_meta(outdir, meta):
 
 # ---------------------------------------------------------------- pipeline worker
 
-def parse_options(payload):
+def _parse_options_base(payload):
     count = int(num(payload.get("count"), 1, 20, 5))
     min_len = num(payload.get("min_len"), 5, 180, 20.0)
     max_len = num(payload.get("max_len"), min_len, 300, max(min_len, 60.0))
@@ -1305,7 +1324,7 @@ def parse_options(payload):
         "count": count,
         "min_len": min_len,
         "max_len": max_len,
-        "caption_src": choice(payload.get("caption_src"), {"whisper", "video"}, "whisper"),
+        "caption_src": "whisper",  # always Whisper, translated to English
         "whisper": choice(payload.get("whisper"), {"tiny", "base", "small", "medium"}, "small"),
         "use_ai": bool(payload.get("use_ai", True)),
         "guidance": str(payload.get("guidance") or "").strip()[:300],
@@ -1362,20 +1381,27 @@ def run_job(jid, opts):
                 step=f"Transcribing with Whisper ({opts['whisper']})...",
                 pct=40
             )
-            segs = transcribe(video, title, opts["whisper"], opts["guidance"])
+            segs = transcribe(video, title, opts["whisper"], opts["guidance"], translate=True)
 
-        if not segs:
+        if not segs and opts.get("layout") != "game":
             raise RuntimeError("No speech or captions could be extracted")
 
         check_cancel()
         segs = normalize_segments_names(segs, title, opts["guidance"])
 
         update_job(jid, step="Selecting high-retention clips...", pct=60)
-        rule_picks, _ = pick_clips(
-            segs, heat, opts["count"], opts["min_len"], opts["max_len"]
-        )
-        import signals
-        signals.add_audio_signals(video, segs, rule_picks)
+        if opts.get("layout") == "game":
+            update_job(jid, step="Finding the loudest, fastest moments...", pct=60)
+            rule_picks = game_mode.pick(video, opts, check_cancel)
+            if opts.get("game_ai"):
+                update_job(jid, step="Asking the AI to choose and name the best moments...", pct=62)
+                rule_picks = game_mode.rank(rule_picks, segs, opts, groq_api_key(), GROQ_MODEL, title)
+        else:
+            rule_picks, _ = pick_clips(
+                segs, heat, opts["count"], opts["min_len"], opts["max_len"]
+            )
+            import signals
+            signals.add_audio_signals(video, segs, rule_picks)
         # rule_picks is a POOL of candidates for the AI to choose from, not the answer
         selected = rule_picks[:opts["count"]]
 
@@ -1424,7 +1450,8 @@ def run_job(jid, opts):
                 pct=base_pct
             )
 
-            a, b = clip_word_bounds(p, segs, opts["lead"], opts["tail"])
+            a, b = ((p["start"], p["end"]) if opts.get("layout") == "game"
+                    else clip_word_bounds(p, segs, opts["lead"], opts["tail"]))
             filename = unique_filename(clip_title, idx, used_names)
             out_path = os.path.join(job_dir, filename)
             ass_path = os.path.join(job_dir, f"{idx:02d}_subtitles.ass")
@@ -1540,7 +1567,7 @@ def run_job(jid, opts):
 # ---------------------------------------------------------------- routes
 
 STOP_BUTTON_HTML = r"""
-<a id="football-link" href="/football" style="position:fixed;right:20px;top:16px;z-index:99999;padding:9px 16px;border-radius:999px;border:1px solid #f5a000;background:#17120a;color:#f5a000;font:600 14px system-ui,sans-serif;text-decoration:none">&#9917; Football goals</a>
+<a id="football-link" href="/football" style="position:fixed;right:20px;bottom:20px;z-index:99999;padding:9px 16px;border-radius:999px;border:1px solid #d19a52;background:#0b0b0f;color:#d19a52;font:600 14px system-ui,sans-serif;text-decoration:none">&#9917; Football goals</a>
 <script id="stop-job-script">
 (() => {
   let jobId = null;
@@ -1679,6 +1706,22 @@ if football is not None:
         cancelled=cancelled, check_cancel=check_cancel, JobCancelled=JobCancelled,
         url_ok=is_public_url,
     ))
+
+
+import youtube_post
+youtube_post.register(app)
+import video_fix
+video_fix.register(app)
+import stream_mode
+stream_mode.register(app)
+import game_mode
+game_mode.register(app)
+import social_post
+social_post.register(app)
+import upload_post
+upload_post.register(app)
+import edit_mode
+edit_mode.register(app, globals())
 
 
 if __name__ == "__main__":

@@ -18,3 +18,13 @@ downloads/
 temp/
 output/
 .groq_key
+
+*.bak*
+*.pt
+*.pth
+*.model
+__pycache__/
+third_party/talknet/
+director.py.preflash
+director.py.talknet
+*.backup

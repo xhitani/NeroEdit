@@ -28,7 +28,7 @@ ROAR_WIN = 0.5          # seconds per loudness window
 ROAR_MIN_DB = 6.0       # dB above the local median that counts as a roar
 REPLAY_WINDOW = 75.0    # events closer than this are one goal (the rest are replays)
 SAMPLE_STEP = 0.2       # seconds between tracking samples
-BALL_STEP = 0.4         # seconds between ball-detector samples (it is slow)
+BALL_STEP = 0.12         # seconds between ball-detector samples (it is slow)
 CUT_DIFF = 18.0         # mean gray-level change between frames that marks a shot change
 GREEN_MIN = 0.30        # share of green pixels that makes a frame "play"
 PITCH_MIN = 0.12        # a zoomed-in shot still shows at least this much grass
@@ -236,6 +236,8 @@ def find_goals(segs, roars, heat, opts):
     for i, roar in enumerate(roars):
         if mode == "both" and i in used_roars:
             continue
+        if mode == "both" and (roar["db"] < 4.0 or roar["t"] < 15):
+            continue
         penalty = 0.65 if mode == "both" and talking(roar["t"]) else 0.0
         heat_score = _heat_bonus(heat, roar["t"])
         score = 1.45 + 0.55 * min(roar["db"], 12.0) - penalty + heat_score
@@ -246,7 +248,7 @@ def find_goals(segs, roars, heat, opts):
     for h in heat or []:
         try:
             a, b, value = float(h.get("start_time", 0)), float(h.get("end_time", 0)), float(h.get("value", 0))
-            if b >= a and value >= 0.72:
+            if b >= a and value >= 9:  # off: most-replayed alone is not a goal
                 t = (a + b) / 2.0
                 if all(abs(t - e["t"]) > 12.0 for e in events):
                     events.append({"t": t, "kw": "", "roar": 0.0,
@@ -259,9 +261,10 @@ def find_goals(segs, roars, heat, opts):
     # Merge only near-identical moments (not every goal in a 75-second window).
     merged = []
     for event in events:
-        if merged and event["t"] - merged[-1]["t"] <= 12.0:
+        if merged and event["t"] - merged[-1]["t"] <= 45.0:
             old = merged[-1]
             if event["score"] > old["score"]:
+                event["t"] = old["t"]
                 event["roar"] = max(event.get("roar", 0), old.get("roar", 0))
                 if not event.get("kw"):
                     event["kw"] = old.get("kw", "")
@@ -316,10 +319,25 @@ def _face_fn(base):
     return fn, close
 
 
+def _on_grass(frame, x1, y1, x2, y2):
+    """True for a small object with mostly grass around it."""
+    import cv2
+    size = max(x2 - x1, y2 - y1)
+    if size > 0.03 * frame.shape[1]:
+        return False
+    patch = frame[max(0, int(y1 - 1.5 * size)):int(y2 + 1.5 * size),
+                  max(0, int(x1 - 1.5 * size)):int(x2 + 1.5 * size)]
+    if patch.size == 0:
+        return False
+    hsv = cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)
+    return cv2.inRange(hsv, (30, 50, 40), (90, 255, 255)).mean() / 255 > 0.5
+
+
 def _ball_fn(base):
-    """Optional ball detector (ultralytics + models/yolov8s.pt). Slow, and generic COCO
-    models often miss a broadcast-size ball, so it only refines the player-cluster target."""
-    path = os.path.join(base, "models", "yolov8s.pt")
+    """Ball detector. Uses models/football-ball.pt (trained on football video, run on overlapping
+    tiles) if present, else models/yolov8s.pt. Returns [(x, y, confidence)] for every detection."""
+    tuned_path = os.path.join(base, "models", "football-ball.pt")
+    path = tuned_path if os.path.isfile(tuned_path) else os.path.join(base, "models", "yolov8s.pt")
     if not os.path.isfile(path):
         return None
     try:
@@ -328,16 +346,27 @@ def _ball_fn(base):
     except Exception as e:  # noqa: BLE001
         print(f"[football] ball detector unavailable: {e}", flush=True)
         return None
+    tuned = path == tuned_path
+    ids = [k for k, v in model.names.items() if "ball" in str(v).lower()] if tuned else [32]
+    print(f"[football] ball model: {os.path.basename(path)}", flush=True)
 
     def fn(frame):
-        res = model.predict(frame, imgsz=1280, conf=0.15, classes=[32], verbose=False, device="cpu")[0]
-        best = None
-        for b in res.boxes:
-            conf = float(b.conf[0])
-            x1, y1, x2, y2 = b.xyxy[0].tolist()
-            if best is None or conf > best[2]:
-                best = ((x1 + x2) / 2, (y1 + y2) / 2, conf)
-        return best
+        h, w = frame.shape[:2]
+        if not tuned:
+            r = model.predict(frame, imgsz=1280, conf=0.15, classes=ids, verbose=False, device=0)[0]
+            return [((b.xyxy[0][0] + b.xyxy[0][2]) / 2, (b.xyxy[0][1] + b.xyxy[0][3]) / 2, float(b.conf[0]))
+                    for b in r.boxes]
+        xs = sorted({0, max(0, (w - 640) // 2), max(0, w - 640)})
+        ys = sorted({0, max(0, h - 640)})
+        tiles = [(x, y) for y in ys for x in xs]
+        res = model.predict([frame[y:y + 640, x:x + 640] for x, y in tiles], imgsz=640, conf=0.08,
+                            classes=ids, verbose=False, device=0)
+        out = []
+        for r, (x, y) in zip(res, tiles):
+            for b in r.boxes:
+                x1, y1, x2, y2 = b.xyxy[0].tolist()
+                out.append((x + (x1 + x2) / 2, y + (y1 + y2) / 2, float(b.conf[0])))
+        return out
     return fn
 
 
@@ -389,6 +418,49 @@ def _sample(frame, small_w, small_h, back, t, shot, face_fn):
     return s
 
 
+def _pitch_filter(frame, balls):
+    """Keep ball detections that sit on the pitch (or just above it, if confident)."""
+    import cv2
+    if not balls:
+        return balls
+    h, w = frame.shape[:2]
+    sw = 192
+    sh = max(2, int(sw * h / w))
+    hsv = cv2.cvtColor(cv2.resize(frame, (sw, sh), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2HSV)
+    hue = hsv[..., 0]
+    cand = (hsv[..., 1] > 40) & (hsv[..., 2] > 30) & (hue >= 25) & (hue <= 100)
+    if cand.mean() < 0.08:
+        return []
+    peak = int(np.bincount(hue[cand].ravel(), minlength=180).argmax())
+    m = cv2.inRange(hsv, (max(0, peak - 14), 35, 30), (min(179, peak + 14), 255, 255))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(m)
+    if n < 2:
+        return []
+    big = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    pitch = ((lab == big) * 255).astype(np.uint8)
+    if float(pitch.mean()) / 255.0 < 0.15:
+        return []
+    cnts, _ = cv2.findContours(pitch, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled = np.zeros_like(pitch)
+    cv2.drawContours(filled, cnts, -1, 255, -1)
+    k = int(0.25 * sh) * 2 + 1
+    air = cv2.dilate(filled, cv2.getStructuringElement(cv2.MORPH_RECT, (1, k)))
+    r = max(4, int(0.04 * sw))
+    out = []
+    for b in balls:
+        x, y, c = int(float(b[0]) * sw / w), int(float(b[1]) * sh / h), float(b[2])
+        if not (0 <= x < sw and 0 <= y < sh):
+            continue
+        if filled[y, x]:
+            win = pitch[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1]
+            if float(win.mean()) / 255.0 >= 0.2:
+                out.append(b)
+        elif air[y, x] and c >= 0.25:
+            out.append(b)
+    return out
+
+
 def analyze(video, t0, t1, ctx, base, use_ball=False):
     """One pass over [t0, t1]: shot changes (every frame) and tracking samples."""
     import cv2
@@ -428,9 +500,10 @@ def analyze(video, t0, t1, ctx, base, use_ball=False):
             frame_shot.append(shot)
             if t >= next_s - 1e-6:
                 s = _sample(frame, small_w, small_h, back, t, shot, face_fn)
-                if ball_fn is not None and s["kind"] == "wide" and t >= next_b - 1e-6:
-                    b = ball_fn(frame)
-                    s["ball"] = (b[0], b[1]) if b else None
+                if ball_fn is not None and s["kind"] in ("wide", "player") and t >= next_b - 1e-6:
+                    bs = _pitch_filter(frame, ball_fn(frame) or [])
+                    s["balls"] = bs
+                    s["ball"] = max(bs, key=lambda q: q[2])[:2] if bs else None
                     next_b = t + BALL_STEP
                 samples.append(s)
                 next_s = t + SAMPLE_STEP
@@ -527,15 +600,33 @@ def _track(an, a, b, pro=True):
         ok = ~np.isnan(raw)
         target = np.interp(ts, ts[ok], raw[ok]) if ok.any() else np.full(len(ts), W / 2.0)
         ball = np.array([np.nan if s["ball"] is None else s["ball"][0] for s in ss], dtype=float)
-        bok = ~np.isnan(ball) & ~is_player                      # no ball chasing in player shots
-        if bok.any():
-            bok &= np.abs(ball - target) < 0.45 * W
-            if bok.any():
-                target = np.where(bok, 0.7 * np.where(bok, ball, 0.0) + 0.3 * target, target)
+        from ball_path import best_path
+        dets = [[(float(b[0]), float(b[1]), float(b[2])) for b in (s.get("balls") or [])] for s in ss]
+        if len(ss) >= 10:   # drop anything that sits still on screen: logos, scoreboard, bugs
+            _seen = {}
+            for ds in dets:
+                for key in {(round(d[0] / 8), round(d[1] / 8)) for d in ds}:
+                    _seen[key] = _seen.get(key, 0) + 1
+            dets = [[d for d in ds if _seen[(round(d[0] / 8), round(d[1] / 8))] < 0.5 * len(ss)] for ds in dets]
+        path = best_path(dets, [0] * len(ss), W, 1.0 / SAMPLE_STEP)
+        _pl = np.array(is_player, dtype=bool)
+        used = []
+        for i in path:
+            if not _pl[i] or any((j in path) and not _pl[j] for j in range(max(0, i - 12), min(len(ss), i + 13))):
+                used.append(i)
+        smooth_player = _pl.copy()
+        for i in used:
+            smooth_player[i] = False
+        if used:
+            target = np.array(target, dtype=float)
+            for i in used:
+                target[i] = path[i][0]
+        print(f"[football] ball path covers {len(used)} of {len(ss)} samples", flush=True)
+        print(f"[football] shot {sh}: wide={sum(1 for q in ss if q['kind'] == 'wide')} player={sum(1 for q in ss if q['kind'] == 'player')} ball seen in {sum(1 for d in dets if d)}", flush=True)
         med = _medfilt(target, 5)
-        wide_s = _gauss(med, 0.55 / SAMPLE_STEP)
+        wide_s = _gauss(med, 0.2 / SAMPLE_STEP)
         play_s = _gauss(_deadzone(_gauss(med, 0.9 / SAMPLE_STEP), 0.12 * crop_w), 0.3 / SAMPLE_STEP)
-        final = _gauss(np.where(is_player, play_s, wide_s), 0.25 / SAMPLE_STEP)
+        final = _gauss(np.where(smooth_player, play_s, wide_s), 0.25 / SAMPLE_STEP)
         series[sh] = (ts, final, is_player, [s["kind"] for s in ss])
     out = np.empty(n)
     shots = np.empty(n, dtype=int)
@@ -549,7 +640,7 @@ def _track(an, a, b, pro=True):
         out[i] = np.interp(t, ts, xs)
         j = int(np.argmin(np.abs(ts - t)))
         labels.append("PLAYER" if ip[j] else ("WIDE" if kinds[j] == "wide" else "OTHER"))
-    step = crop_w / fps                     # at most one crop-width per second
+    step = 1.8 * crop_w / fps                     # at most one crop-width per second
     for i in range(1, n):
         if shots[i] == shots[i - 1]:
             out[i] = out[i - 1] + max(-step, min(step, out[i] - out[i - 1]))
@@ -684,7 +775,7 @@ def render_follow(video, a, b, out, ass, an, cx, o, ctx):
 
 
 # ---------------------------------------------------------------- the job
-def run_goal_job(jid, o, ctx):
+def run_goal_job(jid, o, ctx, resume=False):
     ctx.begin(jid)
     job_dir = os.path.join(ctx.OUT_DIR, jid)
     os.makedirs(job_dir, exist_ok=True)
@@ -693,16 +784,27 @@ def run_goal_job(jid, o, ctx):
         video, title, heat, _vtt = ctx.download(o["url"], jid, False)
         ctx.check_cancel()
         ctx.update_job(jid, title=title or o["url"], heatmap=bool(heat))
+        saved = (ctx.get_job(jid) or {}) if resume else {}
         segs = []
-        if o["detect"] == "both":
-            ctx.update_job(jid, step=f"Transcribing the commentary (Whisper {o['whisper']}); "
-                                     "a full match takes a while...", pct=10)
-            segs = ctx.transcribe(video, title, o["whisper"], "")
-        ctx.check_cancel()
-        ctx.update_job(jid, step="Listening for crowd roars...", pct=45)
-        roars = find_roars(video, ctx, o["sensitivity"])
-        goals, debug = find_goals(segs, roars, heat, o)
-        ctx.update_job(jid, events=debug[:160])
+        goals = saved.get("goals") or []
+        done = list(saved.get("clips") or [])
+        if not goals:
+            segs = []
+            if o["detect"] == "both":
+                ctx.update_job(jid, step=f"Transcribing the commentary (Whisper {o['whisper']}); "
+                                         "a full match takes a while...", pct=10)
+                segs = ctx.transcribe(video, title, o["whisper"], "")
+            ctx.check_cancel()
+            ctx.update_job(jid, step="Listening for crowd roars...", pct=45)
+            roars = find_roars(video, ctx, o["sensitivity"])
+            goals, debug = find_goals(segs, roars, heat, o)
+            import scoreboard
+            board = scoreboard.find(video, _window_rms(video, ctx), ROAR_WIN)
+            if board:
+                goals = board[:o.get('count', 5)]
+                debug.append('Scoreboard goals: ' + ', '.join(_fmt(g['t']) for g in goals))
+            import json as _json
+            ctx.update_job(jid, events=debug[:160], goals=_json.loads(_json.dumps(goals, default=float)))
         if not goals:
             ctx.update_job(jid, status="done", pct=100,
                            step="No goal candidates passed the threshold. Expand diagnostics below; "
@@ -710,9 +812,12 @@ def run_goal_job(jid, o, ctx):
             return
 
         import cv2
-        used, clips = set(), []
+        used, clips = set(), list(done)
+        have = {c.get("title") for c in done}
         for idx, g in enumerate(goals, 1):
             ctx.check_cancel()
+            if f"Goal {idx} at {_fmt(g['t'])}" in have:
+                continue
             pct = 50 + int(45 * (idx - 1) / len(goals))
             label = f"Goal {idx} at {_fmt(g['t'])}"
             ctx.update_job(jid, step=f"Analysing the camera work for {label}...", pct=pct)
@@ -818,6 +923,81 @@ def parse_opts(p):
 def register(app, ctx):
     from flask import Response, jsonify, request
 
+    # jobs whose worker died with a restart: mark them interrupted instead of "running"
+    try:
+        for _d in os.listdir(ctx.OUT_DIR):
+            if re.fullmatch(r"[0-9a-f]{8}", _d):
+                _j = ctx.get_job(_d)
+                if _j and _j.get("status") in ("queued", "running"):
+                    _msg = "Interrupted by a restart. Press Resume to continue." \
+                        if _j.get("opts") else "Interrupted by a restart."
+                    ctx.update_job(_d, status="interrupted", step=_msg)
+    except Exception:
+        pass
+
+    KEEP_DAYS = 7
+
+    def _expire_old():
+        import time as _t
+        now = _t.time()
+        try:
+            names = os.listdir(ctx.OUT_DIR)
+        except OSError:
+            return
+        for _d in names:
+            if not re.fullmatch(r"[0-9a-f]{8}", _d):
+                continue
+            try:
+                _j = ctx.get_job(_d)
+                if not _j or _j.get("expired"):
+                    continue
+                if not (_j.get("opts") or _j.get("url") or _j.get("goals")):
+                    continue
+                born = _j.get("created") or os.path.getmtime(os.path.join(ctx.OUT_DIR, _d))
+                if now - born < KEEP_DAYS * 86400:
+                    continue
+                if _d in getattr(ctx, "running_ids", lambda: set())():
+                    continue
+                fields = dict(opts=None, url=None, goals=None, expired=True)
+                if _j.get("status") == "interrupted":
+                    fields["step"] = "Expired: saved link was removed after 7 days."
+                ctx.update_job(_d, **fields)
+            except Exception:
+                pass
+
+    _expire_old()
+
+    def _expire_loop():
+        import time as _t
+        while True:
+            _t.sleep(3600)
+            _expire_old()
+
+    threading.Thread(target=_expire_loop, daemon=True).start()
+
+    @app.route("/api/football/jobs/<jid>/resume", methods=["POST"])
+    def football_resume(jid):
+        if not re.fullmatch(r"[0-9a-f]{8}", jid):
+            return jsonify({"error": "Bad job id"}), 400
+        j = ctx.get_job(jid)
+        if not j:
+            return jsonify({"error": "Job not found"}), 404
+        if j.get("status") not in ("interrupted", "error"):
+            return jsonify({"error": "This job is not resumable"}), 409
+        if j.get("expired"):
+            return jsonify({"error": "This job is older than 7 days and its saved link was removed. Start it again with Find goals."}), 410
+        o = j.get("opts")
+        if not o:
+            o = parse_opts(request.get_json(silent=True) or {})
+            if not re.match(r"^https?://", o["url"], re.I):
+                return jsonify({"error": "This job was created before resume support. Paste the match URL in the box at the top, then press Resume."}), 400
+            ctx.update_job(jid, opts=o)
+        if ctx.running_jobs():
+            return jsonify({"error": "Another job is still running; wait for it or stop it first"}), 409
+        ctx.update_job(jid, status="queued", cancelled=False, step="Resuming...")
+        threading.Thread(target=run_goal_job, args=(jid, o, ctx, True), daemon=True).start()
+        return jsonify({"id": jid, "status": "queued"}), 202
+
     @app.route("/football")
     def football_page():
         return Response(PAGE, mimetype="text/html; charset=utf-8")
@@ -840,7 +1020,8 @@ def register(app, ctx):
             return jsonify({"error": "Another job is still running; wait for it or stop it first"}), 409
         jid = uuid.uuid4().hex[:8]
         rec = {"id": jid, "status": "queued", "step": "Queued...", "pct": 0, "title": o["url"],
-               "heatmap": False, "clips": [], "kind": "football", "events": []}
+               "heatmap": False, "clips": [], "kind": "football", "events": [], "opts": o,
+               "url": o["url"], "created": __import__("time").time()}
         with ctx.JOBS_LOCK:
             ctx.JOBS[jid] = dict(rec)
         job_dir = os.path.join(ctx.OUT_DIR, jid)
@@ -855,87 +1036,119 @@ PAGE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Football goals</title>
 <style>
-:root{--bg:#0b0b0b;--fg:#ececec;--card:#151515;--line:#2b2b2b;--acc:#f5a000;--mut:#9a9a9a;--bad:#ff6b6b}
+:root{color-scheme:dark;--bg:#000;--panel:#0b0b0f;--elev:#14141a;--line:#24242d;--fg:#dcdbe1;--mut:#8a8997;--acc:#d19a52;--bad:#d97a7a}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
-main{max-width:980px;margin:0 auto;padding:24px 16px 64px}
-a.back{color:var(--mut);text-decoration:none;font-size:.9rem}
-h1{font-size:1.6rem;margin:8px 0 4px}
-.sub{color:var(--mut);margin:0 0 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
-input[type=url],input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:#0f0f0f;color:var(--fg);font-size:1rem}
-input[type=number],select{padding:7px;border:1px solid var(--line);border-radius:6px;background:#0f0f0f;color:var(--fg);font-size:.9rem}
-input[type=number]{width:74px}
-fieldset{border:1px solid var(--line);border-radius:8px;margin:12px 0 0;padding:10px 12px}
-legend{font-size:.85rem;color:var(--mut);padding:0 6px}
-.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px}
-label{display:flex;gap:6px;align-items:center;font-size:.9rem}
-.mut{color:var(--mut);font-size:.8rem}
-button{background:var(--acc);color:#111;font-weight:700;border:0;border-radius:8px;padding:12px 22px;font-size:1rem;cursor:pointer}
-button.stop{background:transparent;color:var(--bad);border:1px solid var(--bad)}
-button:disabled{opacity:.5;cursor:wait}
-.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:10px}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+header{border-bottom:1px solid var(--line);padding:16px 24px}
+.wrap{max-width:1180px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:1.3rem;margin:0;display:flex;align-items:center;gap:10px}
+.chip{font-size:.75rem;color:var(--mut);background:var(--elev);border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-weight:500}
+.jobs{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--panel);font-size:.75rem;color:var(--mut)}
+.jobs input,.jobs select{width:120px}
+.urlrow{display:flex;gap:12px;margin-top:14px}
+input,select{padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font-size:.9rem;transition:border-color .18s}
+input:hover,select:hover{border-color:#3a3948}
+input[type=url]{flex:1;padding:13px 14px;background:var(--panel)}
+input[type=number]{width:84px}
+input[type=text]{width:100%}
+input[type=checkbox],input[type=radio]{accent-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+::placeholder{color:#6c6b79}
+button{font:inherit;cursor:pointer;transition:filter .18s,background .18s}
+button:hover:not(:disabled){filter:brightness(1.12)}
+button:disabled{opacity:.45;cursor:not-allowed}
+#go{background:var(--acc);color:#08080b;font-weight:700;border:0;border-radius:10px;padding:0 24px}
+.stop{background:none;color:var(--bad);border:1px solid var(--bad);border-radius:9px;padding:8px 14px;margin-top:12px}
+main{padding:28px 24px 64px}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 12px 32px rgba(0,0,0,.6)}
+.tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--line)}
+.tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:10px 14px}
+.tab.on{color:var(--acc);border-color:var(--acc)}
+.pane{padding:20px;display:none;gap:16px;flex-direction:column}
+.pane.on{display:flex}
+.row{display:flex;gap:16px;flex-wrap:wrap}
+label{display:flex;flex-direction:column;gap:6px;font-size:.8rem;color:var(--mut)}
+label.inl{flex-direction:row;align-items:center;gap:8px;font-size:.9rem;color:var(--fg)}
+.mon{padding:20px}
+.mon small{color:var(--acc);letter-spacing:.06em;font-weight:600;font-size:.7rem}
+#step{font-size:1.05rem;margin:6px 0 14px}
+.bar{height:8px;background:var(--elev);border-radius:5px;overflow:hidden}
 .bar>div{height:100%;background:var(--acc);width:0;transition:width .4s}
-.err{color:var(--bad);white-space:pre-wrap}
-.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
-video{width:100%;aspect-ratio:9/16;background:#000;border-radius:8px}
-.meta{font-size:.8rem;color:var(--mut);margin:6px 0}
-.txt{font-size:.85rem;max-height:6.5em;overflow:auto;white-space:pre-wrap}
-a.dl{display:inline-block;margin-top:6px;color:var(--acc);font-weight:600}
-pre{white-space:pre-wrap;font-size:.8rem;color:var(--mut);margin:8px 0 0}
-</style></head><body><main>
-<a class="back" href="/">← Podcast clipper</a>
-<h1>⚽ Football goals</h1>
-<p class="sub">Paste a match or highlights URL. It finds the goals and cuts each one as a vertical clip.</p>
-<div class="card">
-  <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=..." autofocus>
-  <div class="row">
-    <label>Goals (max) <input id="count" type="number" min="1" max="30" value="5"></label>
-    <label>Detect goals from
-      <select id="detect"><option value="both" selected>Commentary + crowd (recommended)</option><option value="crowd">Crowd only (any language)</option></select></label>
-    <label>Sensitivity
-      <select id="sens"><option value="strict">Strict</option><option value="normal">Normal</option><option value="loose" selected>Loose</option></select></label>
-    <label>Whisper
-      <select id="whisper"><option value="tiny">tiny (fastest)</option><option value="base">base</option><option value="small" selected>small</option></select></label>
+.err{color:var(--bad);white-space:pre-wrap;margin-top:10px}
+.mut{color:var(--mut);font-size:.8rem}
+details{margin-top:14px}
+pre{white-space:pre-wrap;font-size:.78rem;color:var(--mut);margin:8px 0 0;max-height:240px;overflow:auto}
+h2{font-size:1.15rem;margin:36px 0 12px}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.clip{padding:14px}
+video{width:100%;aspect-ratio:9/16;background:#000;border-radius:10px;filter:brightness(.92)}
+video:hover{filter:none}
+.meta{font-size:.78rem;color:var(--mut);margin:8px 0}
+.txt{font-size:.82rem;max-height:6em;overflow:auto;white-space:pre-wrap;color:var(--mut)}
+a.dl{display:inline-block;margin:8px 14px 0 0;color:var(--acc);font-weight:600;font-size:.85rem}
+.empty{padding:40px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:16px}
+</style></head><body>
+<header><div class="wrap">
+  <div class="top">
+    <h1>⚽ Football goals <span class="chip" id="state">Idle</span></h1>
+    <div class="jobs">JOBS
+      <select id="recent"><option value="">Recent IDs...</option></select>
+      <input id="jobid" placeholder="Job ID"><button id="load" type="button" style="background:var(--elev);color:var(--fg);border:0;border-radius:7px;padding:6px 10px">Load</button>
+    </div>
   </div>
-  <div class="row">
-    <label>Build-up before the goal (sec) <input id="lead" type="number" min="4" max="40" value="14"></label>
-    <label>Celebration after (sec) <input id="tail" type="number" min="3" max="30" value="9"></label>
-    <label>Order <select id="order"><option value="time">As they happened</option><option value="best">Best first</option></select></label>
-  </div>
-  <fieldset><legend>Framing</legend>
-    <div class="row">
-      <label><input type="radio" name="framing" value="follow" checked> Follow the action (9:16 crop)</label>
-      <label><input type="radio" name="framing" value="blur"> Blurred top and bottom (fit)</label>
-      <label><input type="radio" name="framing" value="bars"> Black bars (fit)</label>
+  <div class="urlrow"><input id="url" type="url" placeholder="Paste a match or highlights URL..." autofocus><button id="go">Find goals</button></div>
+</div></header>
+<main><div class="wrap">
+<div class="grid">
+  <section class="card">
+    <div class="tabs"><button class="tab on" data-t="p1">Detection</button><button class="tab" data-t="p2">Framing &amp; camera</button><button class="tab" data-t="p3">Overlay &amp; polish</button></div>
+    <div class="pane on" id="p1">
+      <div class="row">
+        <label>Goals (max)<input id="count" type="number" min="1" max="30" value="5"></label>
+        <label>Sensitivity<select id="sens"><option value="strict">Strict</option><option value="normal">Normal</option><option value="loose" selected>Loose</option></select></label>
+        <label>Whisper<select id="whisper"><option value="tiny">tiny (fastest)</option><option value="base">base</option><option value="small" selected>small</option></select></label>
+      </div>
+      <label>Detect goals from<select id="detect"><option value="both" selected>Commentary + crowd (recommended)</option><option value="crowd">Crowd only (any language)</option></select></label>
+      <div class="row">
+        <label>Build-up before the goal (sec)<input id="lead" type="number" min="4" max="40" value="14"></label>
+        <label>Celebration after (sec)<input id="tail" type="number" min="3" max="30" value="9"></label>
+        <label>Order<select id="order"><option value="time">As they happened</option><option value="best">Best first</option></select></label>
+      </div>
     </div>
-    <div class="row"><label><input type="checkbox" id="pro" checked> Pro camera: when the broadcast zooms in on a player, frame the player and stop chasing the ball</label></div>
-    <div class="row"><label><input type="checkbox" id="ball"> Also detect the ball (slow; needs ultralytics and models/yolov8s.pt)</label></div>
-    <div class="row"><label><input type="checkbox" id="debug"> Save a camera preview picture next to each clip (crop box + shot type)</label></div>
-  </fieldset>
-  <fieldset><legend>Overlay</legend>
-    <div class="row">
-      <label><input type="checkbox" id="goaltext" checked> Show “GOAL!” at the goal</label>
-      <input id="overlay" type="text" maxlength="60" placeholder="Extra text under it (optional), e.g. Messi 23'" style="flex:1;min-width:220px">
+    <div class="pane" id="p2">
+      <label class="inl"><input type="radio" name="framing" value="follow" checked> Follow the action (9:16 crop)</label>
+      <label class="inl"><input type="radio" name="framing" value="blur"> Blurred top and bottom (fit)</label>
+      <label class="inl"><input type="radio" name="framing" value="bars"> Black bars (fit)</label>
+      <label class="inl"><input type="checkbox" id="pro" checked> Pro camera: frame the player when the broadcast zooms in, stop chasing the ball</label>
+      <label class="inl"><input type="checkbox" id="ball"> Also detect the ball (slow; needs ultralytics and a ball model)</label>
+      <label class="inl"><input type="checkbox" id="debug"> Save a camera preview picture next to each clip</label>
     </div>
-  </fieldset>
-  <fieldset><legend>Polish</legend>
-    <div class="row">
-      <label><input type="checkbox" id="norm" checked> Even out loudness</label>
-      <label><input type="checkbox" id="fade" checked> Fade audio in and out</label>
-      <label><input type="checkbox" id="delsrc"> Delete the downloaded match when done (saves disk)</label>
+    <div class="pane" id="p3">
+      <label class="inl"><input type="checkbox" id="goaltext" checked> Show “GOAL!” at the goal</label>
+      <label>Extra text under it (optional)<input id="overlay" type="text" maxlength="60" placeholder="e.g. Messi 23'"></label>
+      <label class="inl"><input type="checkbox" id="norm" checked> Even out loudness</label>
+      <label class="inl"><input type="checkbox" id="fade" checked> Fade audio in and out</label>
+      <label class="inl"><input type="checkbox" id="delsrc"> Delete the downloaded match when done (saves disk)</label>
+      <p class="mut">Only use videos you own or have permission to reuse.</p>
     </div>
-  </fieldset>
-  <div class="row"><button id="go">Find goals</button><button id="stop" class="stop" hidden>■ Stop job</button></div>
-  <p class="mut">Only use videos you own or have permission to reuse. A full match is a big download and the commentary takes a while to transcribe; “Crowd only” skips that step.</p>
+  </section>
+  <aside class="card mon">
+    <small>PIPELINE MONITOR</small>
+    <div id="step">No active job</div>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="err" id="err"></div>
+    <button id="stop" class="stop" hidden>■ Stop job</button>
+    <button id="resume" class="stop" hidden>▶ Resume job</button>
+    <details id="evbox" hidden><summary class="mut">Everything it detected (GOAL marks the ones it cut)</summary><pre id="events"></pre></details>
+  </aside>
 </div>
-<div class="card" id="status" hidden>
-  <div id="step"></div>
-  <div class="bar"><div id="fill"></div></div>
-  <div class="err" id="err"></div>
-</div>
-<details class="card" id="evbox" hidden><summary>Everything it detected (GOAL marks the ones it cut)</summary><pre id="events"></pre></details>
+<h2>Generated goal clips</h2>
+<div class="empty" id="empty">No clips yet. Paste a match link above and click Find goals, or load a saved Job ID.</div>
 <div class="clips" id="clips"></div>
+</div></main>
 <script>
 const $ = id => document.getElementById(id);
 function el(tag, attrs, ...kids){
@@ -946,32 +1159,54 @@ function el(tag, attrs, ...kids){
   for(const c of kids) e.append(c);
   return e;
 }
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab,.pane').forEach(x => x.classList.remove('on'));
+  t.classList.add('on'); $(t.dataset.t).classList.add('on');
+});
 let timer = null, jobId = null, shown = 0;
-function finish(){ clearInterval(timer); $('go').disabled = false; $('stop').hidden = true; $('stop').disabled = false; $('stop').textContent = '■ Stop job'; }
+function recent(add){
+  let ids = [];
+  try{ ids = JSON.parse(localStorage.getItem('fbJobs') || '[]'); if(add){ ids = [add].concat(ids.filter(i => i !== add)).slice(0, 12); localStorage.setItem('fbJobs', JSON.stringify(ids)); } }catch(e){}
+  $('recent').replaceChildren(el('option', {value:'', text:'Recent IDs...'}), ...ids.map(i => el('option', {value:i, text:i})));
+}
+recent();
+$('recent').onchange = () => { if($('recent').value) $('jobid').value = $('recent').value; };
+function finish(){ clearInterval(timer); $('resume').hidden = true; $('go').disabled = false; $('stop').hidden = true; $('stop').disabled = false; $('stop').textContent = '■ Stop job'; }
+function begin(id){
+  clearInterval(timer); jobId = id; shown = 0; recent(id);
+  $('clips').textContent = ''; $('err').textContent = ''; $('events').textContent = ''; $('evbox').hidden = true; $('empty').hidden = false;
+  $('state').textContent = 'Running'; $('stop').hidden = false; $('fill').style.width = '0';
+  timer = setInterval(poll, 1500); poll();
+}
 async function poll(){
   const r = await fetch('/api/jobs/' + jobId);
-  if(!r.ok){ finish(); return; }
+  if(!r.ok){ finish(); $('state').textContent = 'Idle'; $('step').textContent = 'Job not found'; return; }
   const j = await r.json();
   $('step').textContent = (j.title ? j.title + ' - ' : '') + j.step;
   $('fill').style.width = j.pct + '%';
+  if(j.url && !$('url').value) $('url').value = j.url;
   $('err').textContent = j.status === 'error' && !j.cancelled ? (j.step || '') : '';
   if(j.events && j.events.length){ $('evbox').hidden = false; $('events').textContent = j.events.join('\n'); }
   while(shown < j.clips.length){
     const c = j.clips[shown++];
-    const d = el('div', {class:'card'});
+    $('empty').hidden = true;
+    const d = el('div', {class:'card clip'});
     d.append(el('video', {controls:'', preload:'metadata', src:c.url}));
     d.append(el('div', {class:'meta', text:c.title + ' | ' + c.start + 's-' + c.end + 's | score ' + c.score}));
     d.append(el('div', {class:'txt', text:c.reason + (c.text ? '\n\n' + c.text : '')}));
     d.append(el('a', {class:'dl', href:c.url, download:'', text:'Download MP4'}));
-    if(c.debug) d.append(el('a', {class:'dl', href:c.debug, target:'_blank', style:'margin-left:14px', text:'Camera preview'}));
+    if(c.debug) d.append(el('a', {class:'dl', href:c.debug, target:'_blank', text:'Camera preview'}));
     $('clips').append(d);
   }
-  if(j.status === 'done' || j.status === 'error') finish();
+  if(j.status === 'done' || j.status === 'error' || j.status === 'interrupted'){
+    finish();
+    $('state').textContent = j.status === 'done' ? 'Done' : (j.status === 'interrupted' ? 'Interrupted' : 'Error');
+    $('resume').hidden = j.expired || !(j.status === 'interrupted' || (j.status === 'error' && j.cancelled));
+  }
 }
+$('load').onclick = () => { const v = $('jobid').value.trim(); if(v) begin(v); };
 $('go').onclick = async () => {
-  $('clips').textContent = ''; shown = 0; $('err').textContent = ''; $('events').textContent = ''; $('evbox').hidden = true;
-  $('status').hidden = false; $('step').textContent = 'Starting...'; $('fill').style.width = '0';
-  $('go').disabled = true;
+  $('go').disabled = true; $('state').textContent = 'Starting'; $('step').textContent = 'Starting...';
   const body = {
     url: $('url').value, count: +$('count').value, detect: $('detect').value, sensitivity: $('sens').value,
     whisper: $('whisper').value, lead: +$('lead').value, tail: +$('tail').value, order: $('order').value,
@@ -982,14 +1217,30 @@ $('go').onclick = async () => {
   };
   const r = await fetch('/api/football/jobs', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
   const j = await r.json();
-  if(!r.ok){ $('step').textContent = 'Could not start'; $('err').textContent = j.error; $('go').disabled = false; return; }
-  jobId = j.id; $('stop').hidden = false;
-  timer = setInterval(poll, 1500); poll();
+  if(!r.ok){ $('state').textContent = 'Idle'; $('step').textContent = 'Could not start'; $('err').textContent = j.error; $('go').disabled = false; return; }
+  begin(j.id);
 };
 $('stop').onclick = async () => {
   if(!jobId || !confirm('Stop this job? Clips that are already finished are kept.')) return;
   $('stop').disabled = true; $('stop').textContent = 'Stopping...';
   await fetch('/api/jobs/' + jobId + '/cancel', {method:'POST'});
 };
-</script></main></body></html>
+$('resume').onclick = async () => {
+  if(!jobId) return;
+  $('resume').disabled = true;
+  const body = {
+    url: $('url').value, count: +$('count').value, detect: $('detect').value, sensitivity: $('sens').value,
+    whisper: $('whisper').value, lead: +$('lead').value, tail: +$('tail').value, order: $('order').value,
+    framing: document.querySelector('input[name=framing]:checked').value, ball: $('ball').checked,
+    pro_camera: $('pro').checked, debug: $('debug').checked,
+    goal_text: $('goaltext').checked, overlay: $('overlay').value, normalize: $('norm').checked,
+    fade: $('fade').checked, delete_source: $('delsrc').checked
+  };
+  const r = await fetch('/api/football/jobs/' + jobId + '/resume', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json();
+  $('resume').disabled = false;
+  if(!r.ok){ $('err').textContent = j.error || 'Could not resume'; return; }
+  begin(jobId);
+};
+</script></body></html>
 """
