@@ -16,6 +16,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import ball_track
 import uuid
 
 import numpy as np
@@ -359,7 +360,7 @@ def _ball_fn(base):
         xs = sorted({0, max(0, (w - 640) // 2), max(0, w - 640)})
         ys = sorted({0, max(0, h - 640)})
         tiles = [(x, y) for y in ys for x in xs]
-        res = model.predict([frame[y:y + 640, x:x + 640] for x, y in tiles], imgsz=640, conf=0.08,
+        res = model.predict([frame[y:y + 640, x:x + 640] for x, y in tiles], imgsz=640, conf=0.12,
                             classes=ids, verbose=False, device=0)
         out = []
         for r, (x, y) in zip(res, tiles):
@@ -456,7 +457,7 @@ def _pitch_filter(frame, balls):
             win = pitch[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1]
             if float(win.mean()) / 255.0 >= 0.2:
                 out.append(b)
-        elif air[y, x] and c >= 0.25:
+        elif air[y, x] and c >= 0.5:
             out.append(b)
     return out
 
@@ -478,6 +479,7 @@ def analyze(video, t0, t1, ctx, base, use_ball=False):
     face_fn, close = _face_fn(base)
     ball_fn = _ball_fn(base) if use_ball else None
     frame_shot, cuts, samples = [], [], []
+    recent = []
     prev, shot, next_s, next_b, n = None, 0, 0.0, 0.0, 0
     try:
         while True:
@@ -492,10 +494,15 @@ def analyze(video, t0, t1, ctx, base, use_ball=False):
                 break
             tiny = cv2.cvtColor(cv2.resize(frame, (96, 54), interpolation=cv2.INTER_AREA),
                                 cv2.COLOR_BGR2GRAY).astype(np.float32)
-            if prev is not None and float(np.mean(np.abs(tiny - prev))) > CUT_DIFF:
-                shot += 1
-                cuts.append(t)
-                next_s = t
+            if prev is not None:
+                diff = float(np.mean(np.abs(tiny - prev)))
+                usual = float(np.median(recent)) if recent else 0.0
+                if diff > CUT_DIFF and diff > 2.5 * usual and (not cuts or t - cuts[-1] >= 0.5):
+                    shot += 1
+                    cuts.append(t)
+                    next_s = t
+                if diff > 1.0:                      # ignore repeated frames
+                    recent = (recent + [diff])[-12:]
             prev = tiny
             frame_shot.append(shot)
             if t >= next_s - 1e-6:
@@ -515,6 +522,121 @@ def analyze(video, t0, t1, ctx, base, use_ball=False):
                            "Download it again in H.264, or re-encode it with ffmpeg.")
     return {"W": W, "H": H, "fps": fps, "t0": first, "frame_shot": frame_shot,
             "cuts": cuts, "samples": samples}
+
+
+def _ball_blend(ts, target, ball, ok, W):
+    """Lean toward the ball, bridging missed samples so the crop never flips back and forth."""
+    idx = np.flatnonzero(ok & (np.abs(ball - target) < 0.45 * W))
+    if not len(idx):
+        return target
+    off = np.interp(ts, ts[idx], ball[idx] - target[idx])
+    gap = np.min(np.abs(ts[:, None] - ts[idx][None, :]), axis=1)
+    return target + 0.9 * np.clip((1.4 - gap) / 0.6, 0, 1) * off
+
+
+def _steady(raw, other, W):
+    """No pitch in view: hold one position; move only when faces stay elsewhere for about 1 s."""
+    out = raw.copy()
+    n, i = len(raw), 0
+    while i < n:
+        if not other[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and other[j]:
+            j += 1
+        run = raw[i:j]
+        first = run[~np.isnan(run)][:10]
+        cur = float(np.median(first)) if len(first) else W / 2.0
+        for k in range(i, j):
+            win = raw[max(i, k - 3):min(j, k + 4)]
+            win = win[~np.isnan(win)]
+            if (len(win) >= 4 and abs(np.median(win) - cur) > 0.15 * W
+                    and np.median(np.abs(win - np.median(win))) < 0.06 * W):
+                cur = float(np.median(win))
+            out[k] = cur
+        i = j
+    return out
+
+
+def _track(an, a, b, pro=True):
+    """(crop-centre x per output frame in [a, b), label per frame: WIDE / PLAYER / OTHER).
+
+    WIDE: follow the play (player group, plus the ball if detected).
+    PLAYER: the broadcast zoomed in on a player: frame him with a steady tripod, ignore the ball."""
+    W, H, fps = an["W"], an["H"], an["fps"]
+    crop_w = OUT_W * H / OUT_H
+    half = crop_w / 2.0
+    n = max(1, int(round((b - a) * fps)))
+    by_shot = {}
+    for s in an["samples"]:
+        by_shot.setdefault(s["shot"], []).append(s)
+    series = {}
+    for sh, ss in by_shot.items():
+        ts = np.array([s["t"] for s in ss])
+        is_player = _clean_runs([s["kind"] == "player" for s in ss]) if pro else np.zeros(len(ss), bool)
+        raw = np.array([np.nan if s["cx"] is None else s["cx"] for s in ss], dtype=float)
+        blob = np.array([np.nan if s["blob"] is None else s["blob"] for s in ss], dtype=float)
+        use_blob = is_player & ~np.isnan(blob)
+        raw[use_blob] = blob[use_blob]
+        raw = _steady(raw, np.array([s["kind"] == "other" for s in ss]), W)
+        ok = ~np.isnan(raw)
+        target = np.interp(ts, ts[ok], raw[ok]) if ok.any() else np.full(len(ts), W / 2.0)
+        from ball_path import best_path
+        dets = [[(float(b[0]), float(b[1]), float(b[2])) for b in (s.get("balls") or [])] for s in ss]
+        if len(ss) >= 10:   # drop anything that sits still on screen: logos, scoreboard
+            seen = {}
+            for ds in dets:
+                for key in {(round(d[0] / 8), round(d[1] / 8)) for d in ds}:
+                    seen[key] = seen.get(key, 0) + 1
+            dets = [[d for d in ds if seen[(round(d[0] / 8), round(d[1] / 8))] < 0.5 * len(ss)] for ds in dets]
+        path = best_path(dets, [0] * len(ss), W, 1.0 / SAMPLE_STEP)
+        ball = np.array([path[i][0] if i in path else np.nan for i in range(len(ss))], dtype=float)
+        wide_hit = [i in path and not is_player[i] for i in range(len(ss))]
+        ok = np.array([i in path and any(wide_hit[max(0, i - 10):i + 11]) for i in range(len(ss))], dtype=bool)
+        target = _ball_blend(ts, target, ball, ok, W)
+        print(f"[football] shot {sh}: ball used in {int(ok.sum())} of {len(ss)} samples", flush=True)
+        mix = _gauss((is_player & ~ok).astype(float), 0.4 / SAMPLE_STEP)
+        med = _medfilt(target, 5)
+        wide_s = _gauss(med, 0.25 / SAMPLE_STEP)
+        play_s = _gauss(_deadzone(_gauss(med, 0.9 / SAMPLE_STEP), 0.12 * crop_w), 0.3 / SAMPLE_STEP)
+        final = _gauss(mix * play_s + (1 - mix) * wide_s, 0.2 / SAMPLE_STEP)
+        series[sh] = (ts, final, is_player, [s["kind"] for s in ss])
+    out = np.empty(n)
+    shots = np.empty(n, dtype=int)
+    labels = []
+    for i in range(n):
+        t = a + i / fps
+        k = int(min(max(round((t - an["t0"]) * fps), 0), len(an["frame_shot"]) - 1))
+        sh = an["frame_shot"][k]
+        shots[i] = sh
+        ts, xs, ip, kinds = series.get(sh) or next(iter(series.values()))
+        out[i] = np.interp(t, ts, xs)
+        j = int(np.argmin(np.abs(ts - t)))
+        labels.append("PLAYER" if ip[j] else ("WIDE" if kinds[j] == "wide" else "OTHER"))
+    step = 1.2 * crop_w / fps                     # at most one crop-width per second
+    for i in range(1, n):
+        if shots[i] == shots[i - 1]:
+            out[i] = out[i - 1] + max(-step, min(step, out[i] - out[i - 1]))
+    return np.clip(out, half, W - half), labels
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 def _medfilt(x, k=5):
@@ -577,74 +699,6 @@ def _deadzone(x, dz):
     return out
 
 
-def _track(an, a, b, pro=True):
-    """(crop-centre x per output frame in [a, b), label per frame: WIDE / PLAYER / OTHER).
-
-    WIDE: follow the play (player group, plus the ball if detected).
-    PLAYER: the broadcast zoomed in on a player: frame him with a steady tripod, ignore the ball."""
-    W, H, fps = an["W"], an["H"], an["fps"]
-    crop_w = OUT_W * H / OUT_H
-    half = crop_w / 2.0
-    n = max(1, int(round((b - a) * fps)))
-    by_shot = {}
-    for s in an["samples"]:
-        by_shot.setdefault(s["shot"], []).append(s)
-    series = {}
-    for sh, ss in by_shot.items():
-        ts = np.array([s["t"] for s in ss])
-        is_player = _clean_runs([s["kind"] == "player" for s in ss]) if pro else np.zeros(len(ss), bool)
-        raw = np.array([np.nan if s["cx"] is None else s["cx"] for s in ss], dtype=float)
-        blob = np.array([np.nan if s["blob"] is None else s["blob"] for s in ss], dtype=float)
-        use_blob = is_player & ~np.isnan(blob)
-        raw[use_blob] = blob[use_blob]
-        ok = ~np.isnan(raw)
-        target = np.interp(ts, ts[ok], raw[ok]) if ok.any() else np.full(len(ts), W / 2.0)
-        ball = np.array([np.nan if s["ball"] is None else s["ball"][0] for s in ss], dtype=float)
-        from ball_path import best_path
-        dets = [[(float(b[0]), float(b[1]), float(b[2])) for b in (s.get("balls") or [])] for s in ss]
-        if len(ss) >= 10:   # drop anything that sits still on screen: logos, scoreboard, bugs
-            _seen = {}
-            for ds in dets:
-                for key in {(round(d[0] / 8), round(d[1] / 8)) for d in ds}:
-                    _seen[key] = _seen.get(key, 0) + 1
-            dets = [[d for d in ds if _seen[(round(d[0] / 8), round(d[1] / 8))] < 0.5 * len(ss)] for ds in dets]
-        path = best_path(dets, [0] * len(ss), W, 1.0 / SAMPLE_STEP)
-        _pl = np.array(is_player, dtype=bool)
-        used = []
-        for i in path:
-            if not _pl[i] or any((j in path) and not _pl[j] for j in range(max(0, i - 12), min(len(ss), i + 13))):
-                used.append(i)
-        smooth_player = _pl.copy()
-        for i in used:
-            smooth_player[i] = False
-        if used:
-            target = np.array(target, dtype=float)
-            for i in used:
-                target[i] = path[i][0]
-        print(f"[football] ball path covers {len(used)} of {len(ss)} samples", flush=True)
-        print(f"[football] shot {sh}: wide={sum(1 for q in ss if q['kind'] == 'wide')} player={sum(1 for q in ss if q['kind'] == 'player')} ball seen in {sum(1 for d in dets if d)}", flush=True)
-        med = _medfilt(target, 5)
-        wide_s = _gauss(med, 0.2 / SAMPLE_STEP)
-        play_s = _gauss(_deadzone(_gauss(med, 0.9 / SAMPLE_STEP), 0.12 * crop_w), 0.3 / SAMPLE_STEP)
-        final = _gauss(np.where(smooth_player, play_s, wide_s), 0.25 / SAMPLE_STEP)
-        series[sh] = (ts, final, is_player, [s["kind"] for s in ss])
-    out = np.empty(n)
-    shots = np.empty(n, dtype=int)
-    labels = []
-    for i in range(n):
-        t = a + i / fps
-        k = int(min(max(round((t - an["t0"]) * fps), 0), len(an["frame_shot"]) - 1))
-        sh = an["frame_shot"][k]
-        shots[i] = sh
-        ts, xs, ip, kinds = series.get(sh) or next(iter(series.values()))
-        out[i] = np.interp(t, ts, xs)
-        j = int(np.argmin(np.abs(ts - t)))
-        labels.append("PLAYER" if ip[j] else ("WIDE" if kinds[j] == "wide" else "OTHER"))
-    step = 1.8 * crop_w / fps                     # at most one crop-width per second
-    for i in range(1, n):
-        if shots[i] == shots[i - 1]:
-            out[i] = out[i - 1] + max(-step, min(step, out[i] - out[i - 1]))
-    return np.clip(out, half, W - half), labels
 
 
 def build_track(an, a, b, pro=True):
@@ -775,6 +829,38 @@ def render_follow(video, a, b, out, ass, an, cx, o, ctx):
 
 
 # ---------------------------------------------------------------- the job
+CLIPS_DIR = os.environ.get("CLIPS_BUTS_DIR", "/opt/clips-buts")
+CLIPS_PY = os.path.join(CLIPS_DIR, ".venv", "bin", "python")
+
+
+def _render_clips(video, a, b, goal_t, out, ass, o, ctx):
+    """Vertical clip with the clips-buts camera, in its own process so Stop still works."""
+    import signal
+    import time
+    runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "camera_runner.py")
+    cmd = [CLIPS_PY, runner, CLIPS_DIR, os.path.abspath(video), f"{a:.3f}", f"{b:.3f}", f"{goal_t:.3f}",
+           os.path.abspath(out), os.path.abspath(ass) if ass else "",
+           "1" if o["normalize"] else "0", "1" if o["fade"] else "0"]
+    with tempfile.TemporaryFile() as log:
+        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            while proc.poll() is None:
+                if ctx.cancelled():
+                    raise ctx.JobCancelled()
+                time.sleep(0.5)
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+        log.seek(0)
+        lines = log.read().decode(errors="replace").strip().splitlines()
+    for line in lines:
+        if line.startswith("camera:"):
+            print("[football]", line, flush=True)
+    if proc.returncode:
+        raise RuntimeError("football camera failed: " + " | ".join(lines[-4:]))
+
+
 def run_goal_job(jid, o, ctx, resume=False):
     ctx.begin(jid)
     job_dir = os.path.join(ctx.OUT_DIR, jid)
@@ -798,11 +884,10 @@ def run_goal_job(jid, o, ctx, resume=False):
             ctx.update_job(jid, step="Listening for crowd roars...", pct=45)
             roars = find_roars(video, ctx, o["sensitivity"])
             goals, debug = find_goals(segs, roars, heat, o)
-            import scoreboard
-            board = scoreboard.find(video, _window_rms(video, ctx), ROAR_WIN)
-            if board:
-                goals = board[:o.get('count', 5)]
-                debug.append('Scoreboard goals: ' + ', '.join(_fmt(g['t']) for g in goals))
+            import goal_timing
+            goals, notes = goal_timing.pick(video, segs, goals, _window_rms(video, ctx), ROAR_WIN,
+                                            ctx, o.get("count", 5), _keyword_events(segs))
+            debug += notes
             import json as _json
             ctx.update_job(jid, events=debug[:160], goals=_json.loads(_json.dumps(goals, default=float)))
         if not goals:
@@ -821,13 +906,16 @@ def run_goal_job(jid, o, ctx, resume=False):
             pct = 50 + int(45 * (idx - 1) / len(goals))
             label = f"Goal {idx} at {_fmt(g['t'])}"
             ctx.update_job(jid, step=f"Analysing the camera work for {label}...", pct=pct)
-            lo, hi = max(0.0, g["t"] - o["lead"] - 6.0), g["t"] + o["tail"] + 4.0
-            an = analyze(video, lo, hi, ctx, ctx.BASE, use_ball=o["ball"])
-            a = _snap(g["t"] - o["lead"], an["cuts"], 5.0)
-            b = _snap(g["t"] + o["tail"], an["cuts"], 3.5)
+            lead = g["t"] - g["start"] if "start" in g else o["lead"]
+            tail = g["end"] - g["t"] if "end" in g else o["tail"]
+            snap = (1.5, 1.5) if "start" in g else (5.0, 3.5)
+            lo, hi = max(0.0, g["t"] - lead - 6.0), g["t"] + tail + 4.0
+            an = analyze(video, lo, hi, ctx, ctx.BASE, use_ball=o["ball"] and not os.path.isfile(CLIPS_PY))
+            a = _snap(g["t"] - lead, an["cuts"], snap[0])
+            b = _snap(g["t"] + tail, an["cuts"], snap[1])
             a, b = max(an["t0"], a), min(an["t0"] + len(an["frame_shot"]) / an["fps"], b)
             if b - a < 6.0:
-                a, b = max(an["t0"], g["t"] - o["lead"]), g["t"] + o["tail"]
+                a, b = max(an["t0"], g["t"] - lead), g["t"] + tail
             ass = None
             if o["goal_text"] or o["overlay"]:
                 ass = os.path.join(job_dir, f"{idx:02d}_goal.ass")
@@ -837,7 +925,9 @@ def run_goal_job(jid, o, ctx, resume=False):
             ctx.update_job(jid, step=f"Rendering {label}...", pct=pct + 4)
             portrait = an["W"] / an["H"] < 1.2
             debug_file = None
-            if o["framing"] == "follow" and not portrait:
+            if o["framing"] == "follow" and not portrait and os.path.isfile(CLIPS_PY):
+                _render_clips(video, a, b, g["t"], out_path, ass, o, ctx)
+            elif o["framing"] == "follow" and not portrait:
                 cx, labels = _track(an, a, b, o["pro_camera"])
                 render_follow(video, a, b, out_path, ass, an, cx, o, ctx)
                 if o["debug"]:
@@ -1090,6 +1180,13 @@ video:hover{filter:none}
 .txt{font-size:.82rem;max-height:6em;overflow:auto;white-space:pre-wrap;color:var(--mut)}
 a.dl{display:inline-block;margin:8px 14px 0 0;color:var(--acc);font-weight:600;font-size:.85rem}
 .empty{padding:40px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:16px}
+.presets{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px 20px 0}
+.presets button{background:var(--elev);color:var(--fg);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:.82rem}
+details.adv{margin-top:0;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+details.adv summary{cursor:pointer;color:var(--mut);font-size:.85rem}
+details.adv[open] summary{margin-bottom:12px}
+details.adv .row+label{margin-top:12px}
+details.adv label.inl{margin-top:8px}
 </style></head><body>
 <header><div class="wrap">
   <div class="top">
@@ -1104,27 +1201,42 @@ a.dl{display:inline-block;margin:8px 14px 0 0;color:var(--acc);font-weight:600;f
 <main><div class="wrap">
 <div class="grid">
   <section class="card">
+    <div class="presets"><span class="mut">Preset</span>
+      <button type="button" data-preset="fast">Fast</button>
+      <button type="button" data-preset="balanced">Balanced</button>
+      <button type="button" data-preset="best">Best camera</button>
+      <span class="mut" id="speed"></span></div>
     <div class="tabs"><button class="tab on" data-t="p1">Detection</button><button class="tab" data-t="p2">Framing &amp; camera</button><button class="tab" data-t="p3">Overlay &amp; polish</button></div>
     <div class="pane on" id="p1">
       <div class="row">
         <label>Goals (max)<input id="count" type="number" min="1" max="30" value="5"></label>
-        <label>Sensitivity<select id="sens"><option value="strict">Strict</option><option value="normal">Normal</option><option value="loose" selected>Loose</option></select></label>
-        <label>Whisper<select id="whisper"><option value="tiny">tiny (fastest)</option><option value="base">base</option><option value="small" selected>small</option></select></label>
-      </div>
-      <label>Detect goals from<select id="detect"><option value="both" selected>Commentary + crowd (recommended)</option><option value="crowd">Crowd only (any language)</option></select></label>
-      <div class="row">
         <label>Build-up before the goal (sec)<input id="lead" type="number" min="4" max="40" value="14"></label>
         <label>Celebration after (sec)<input id="tail" type="number" min="3" max="30" value="9"></label>
         <label>Order<select id="order"><option value="time">As they happened</option><option value="best">Best first</option></select></label>
       </div>
+      <details class="adv"><summary>Advanced detection</summary>
+        <div class="row">
+          <label>Sensitivity<select id="sens"><option value="strict">Strict</option><option value="normal">Normal</option><option value="loose" selected>Loose</option></select></label>
+          <label>Whisper<select id="whisper"><option value="tiny">tiny (fastest)</option><option value="base">base</option><option value="small" selected>small</option></select></label>
+        </div>
+        <label>Detect goals from<select id="detect"><option value="both" selected>Commentary + crowd (recommended)</option><option value="crowd">Crowd only (any language)</option></select></label>
+      </details>
     </div>
     <div class="pane" id="p2">
+      <label>Camera style<select id="camstyle">
+        <option value="best">Best: follow the ball, zoom on the shooter (slower)</option>
+        <option value="fast">Fast: follow the players, zoom on the shooter</option>
+        <option value="ball">Ball always: chase the ball, even in close-ups (slower)</option>
+        <option value="custom" disabled>Custom (see Fine-tune)</option>
+      </select></label>
       <label class="inl"><input type="radio" name="framing" value="follow" checked> Follow the action (9:16 crop)</label>
       <label class="inl"><input type="radio" name="framing" value="blur"> Blurred top and bottom (fit)</label>
       <label class="inl"><input type="radio" name="framing" value="bars"> Black bars (fit)</label>
-      <label class="inl"><input type="checkbox" id="pro" checked> Pro camera: frame the player when the broadcast zooms in, stop chasing the ball</label>
-      <label class="inl"><input type="checkbox" id="ball"> Also detect the ball (slow; needs ultralytics and a ball model)</label>
-      <label class="inl"><input type="checkbox" id="debug"> Save a camera preview picture next to each clip</label>
+      <details class="adv"><summary>Fine-tune</summary>
+        <label class="inl"><input type="checkbox" id="pro" checked> Pro camera: frame the player when the broadcast zooms in, stop chasing the ball</label>
+        <label class="inl"><input type="checkbox" id="ball"> Also detect the ball (slow; needs ultralytics and a ball model)</label>
+        <label class="inl"><input type="checkbox" id="debug"> Save a camera preview picture next to each clip</label>
+      </details>
     </div>
     <div class="pane" id="p3">
       <label class="inl"><input type="checkbox" id="goaltext" checked> Show “GOAL!” at the goal</label>
@@ -1242,5 +1354,61 @@ $('resume').onclick = async () => {
   if(!r.ok){ $('err').textContent = j.error || 'Could not resume'; return; }
   begin(jobId);
 };
+(function(){
+  var IDS = ['count','sens','whisper','detect','lead','tail','order','pro','ball','debug','goaltext','overlay','norm','fade','delsrc'];
+  var KEY = 'fbOpts';
+  function put(id, v){ var e = $(id); if(!e) return; if(e.type === 'checkbox') e.checked = !!v; else e.value = v; }
+  function save(){
+    var o = {};
+    IDS.forEach(function(i){ var e = $(i); if(e) o[i] = e.type === 'checkbox' ? e.checked : e.value; });
+    var f = document.querySelector('input[name=framing]:checked'); if(f) o.framing = f.value;
+    try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(x){}
+  }
+  function restore(){
+    var o = {};
+    try{ o = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }catch(x){}
+    IDS.forEach(function(i){ if(i in o) put(i, o[i]); });
+    if(o.framing){ var r = document.querySelector('input[name=framing][value="' + o.framing + '"]'); if(r) r.checked = true; }
+  }
+  function syncStyle(){
+    var b = $('ball').checked, p = $('pro').checked;
+    $('camstyle').value = (b && p) ? 'best' : ((!b && p) ? 'fast' : ((b && !p) ? 'ball' : 'custom'));
+  }
+  function speed(){
+    var heavy = [], s = 0;
+    if($('detect').value === 'both'){
+      var w = $('whisper').value;
+      s += w === 'small' ? 4 : (w === 'base' ? 2 : 1);
+      if(w === 'small') heavy.push('Whisper small');
+    }
+    if($('ball').checked){ s += 4; heavy.push('the ball detector'); }
+    if($('debug').checked) s += 1;
+    var lvl = s <= 3 ? 'Fast' : (s <= 6 ? 'Medium' : 'Slow');
+    $('speed').textContent = 'Speed: ' + lvl + (heavy.length ? ' (' + heavy.join(' and ') + ' take the most time)' : '');
+  }
+  var PRESETS = {
+    fast: {detect:'crowd', whisper:'tiny', lead:12, tail:8, ball:false, pro:true},
+    balanced: {detect:'both', whisper:'base', lead:14, tail:9, ball:false, pro:true},
+    best: {detect:'both', whisper:'small', lead:16, tail:10, ball:true, pro:true}
+  };
+  var CAM = {best:[true, true], fast:[false, true], ball:[true, false]};
+  document.querySelectorAll('[data-preset]').forEach(function(b){
+    b.onclick = function(){
+      var p = PRESETS[b.getAttribute('data-preset')];
+      Object.keys(p).forEach(function(k){ put(k, p[k]); });
+      var r = document.querySelector('input[name=framing][value=follow]'); if(r) r.checked = true;
+      syncStyle(); speed(); save();
+    };
+  });
+  $('camstyle').addEventListener('change', function(){
+    var c = CAM[this.value];
+    if(c){ $('ball').checked = c[0]; $('pro').checked = c[1]; }
+  });
+  var card = document.querySelector('section.card');
+  ['change', 'input'].forEach(function(ev){
+    card.addEventListener(ev, function(){ syncStyle(); speed(); save(); });
+  });
+  restore(); syncStyle(); speed();
+})();
 </script></body></html>
 """

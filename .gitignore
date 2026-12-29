@@ -28,3 +28,7 @@ third_party/talknet/
 director.py.preflash
 director.py.talknet
 *.backup
+.groq_key
+
+users.json
+.session_key

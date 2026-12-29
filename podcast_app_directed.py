@@ -1644,6 +1644,7 @@ def create_job():
         "title": opts["url"],
         "heatmap": False,
         "clips": [],
+        "layout": (opts.get("layout") or payload.get("layout")) if (opts.get("layout") or payload.get("layout")) in ("stream", "game") else "podcast",
     }
 
     with JOBS_LOCK:
@@ -1656,6 +1657,32 @@ def create_job():
     t.start()
 
     return jsonify({"id": jid, "status": "queued"}), 202
+
+
+import recents_ui
+recents_ui.register(app, dict(OUT_DIR=OUT_DIR, IN_DIR=IN_DIR, RUNNING=_RUNNING, JOBS=JOBS, JOBS_LOCK=JOBS_LOCK))
+
+
+import api_keys
+api_keys.register(app)
+
+
+import auth
+auth.register(app)
+
+
+import accounts
+accounts.register(app, OUT_DIR)
+
+
+import user_keys
+user_keys.register(lambda: getattr(_tl, "jid", None))
+groq_api_key = user_keys.key
+try:
+    import goal_timing
+    goal_timing._key = user_keys.key
+except ImportError:
+    pass
 
 
 @app.route("/api/jobs/<jid>", methods=["GET"])
@@ -1722,6 +1749,8 @@ import upload_post
 upload_post.register(app)
 import edit_mode
 edit_mode.register(app, globals())
+import home_ui
+home_ui.register(app, OUT_DIR, _RUNNING)
 
 
 if __name__ == "__main__":
