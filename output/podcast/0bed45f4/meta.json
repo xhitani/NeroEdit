@@ -1,9 +1,0 @@
-{
-  "id": "0bed45f4",
-  "status": "error",
-  "step": "ffmpeg failed: [fc#0 @ 0x5b68df160540] Error reinitializing filters! | Failed to inject frame into filter network: Invalid argument | Error while filtering: Invalid argument | [out#0/mp4 @ 0x5b68df1bd6c0] Nothing was written into output file, because at least one of its streams received no packets.",
-  "pct": 100,
-  "title": "Tom Holland Got Ghosted by Erling Haaland, Had a Jason Bourne Moment with Matt Damon on The Odyssey",
-  "heatmap": true,
-  "clips": []
-}
